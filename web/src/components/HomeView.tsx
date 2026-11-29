@@ -384,7 +384,7 @@ function HomeRail({
   onRegenerate?: () => void
   regenerating?: boolean
   onSpecify?: () => void
-  /** More links on the right of the heading ("History", "All radio"). */
+  /** More links after the heading ("History", "All radio"). */
   links?: ReactNode
 }) {
   return (
@@ -401,7 +401,7 @@ function HomeRail({
             align="start"
           />
         </div>
-        {(onRegenerate || onSpecify) && (
+        {(onRegenerate || onSpecify || links) && (
           <div className="home-rail-actions">
             {onRegenerate && (
               <button
@@ -420,9 +420,9 @@ function HomeRail({
                 Specify mix
               </button>
             )}
+            {links}
           </div>
         )}
-        {links && <div className="sec-head-links">{links}</div>}
       </div>
       {children}
     </section>

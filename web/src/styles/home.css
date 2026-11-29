@@ -854,8 +854,8 @@
   }
 }
 
-/* Regenerate and Specify mix sit just after the title; navigation links
-   (History, All radio) stay on the right. */
+/* A row's actions and links (Regenerate, Specify mix, History, All radio)
+   sit just after its title. */
 .home-rail-header.sec-head {
   justify-content: flex-start;
   column-gap: var(--space-4);
@@ -866,8 +866,4 @@
   align-items: center;
   flex-wrap: wrap;
   gap: var(--space-1) var(--space-4);
-}
-
-.home-rail-header .sec-head-links {
-  margin-left: auto;
 }
