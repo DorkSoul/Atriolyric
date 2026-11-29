@@ -621,3 +621,16 @@ test.describe('installable app metadata', () => {
     expect(themes).toEqual(['(prefers-color-scheme: dark)', '(prefers-color-scheme: light)'])
   })
 })
+
+test('the sidebar shows the app version beside the title', async ({ page }) => {
+  await installApiMock(page)
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await page.goto('/#/home')
+  await expect(page.locator('.sidebar-brand-name')).toHaveText('Atriolyric')
+  await expect(page.locator('.sidebar-brand-version')).toHaveText(/^v\d+\.\d+\.\d+/)
+  if (process.env.SHOT) {
+    await page.screenshot({ path: `${process.env.SHOT}-desktop.png` })
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.screenshot({ path: `${process.env.SHOT}-mobile.png` })
+  }
+})

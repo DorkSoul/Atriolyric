@@ -71,7 +71,10 @@ export function Sidebar({ tabs, current, labels, onSelect, showAdmin, counts, ex
     <div className={collapsed ? 'sidebar sidebar-collapsed' : 'sidebar'}>
       <div className="sidebar-brand">
         <img src="/favicon.svg" alt="" className="app-logo" />
-        <span className="sidebar-brand-name">Atriolyric</span>
+        <span className="sidebar-brand-text">
+          <span className="sidebar-brand-name">Atriolyric</span>
+          <span className="sidebar-brand-version">v{__APP_VERSION__}</span>
+        </span>
       </div>
       <nav className="tabs" aria-label="Tabs">
         {tabs.map(item)}
