@@ -854,7 +854,20 @@
   }
 }
 
-/* Keep "Specify mix" clear of "Regenerate". */
-.home-rail-header .sec-head-links {
+/* Regenerate and Specify mix sit just after the title; navigation links
+   (History, All radio) stay on the right. */
+.home-rail-header.sec-head {
+  justify-content: flex-start;
   column-gap: var(--space-4);
+}
+
+.home-rail-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-4);
+}
+
+.home-rail-header .sec-head-links {
+  margin-left: auto;
 }

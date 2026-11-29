@@ -401,8 +401,8 @@ function HomeRail({
             align="start"
           />
         </div>
-        {(onRegenerate || onSpecify || links) && (
-          <div className="sec-head-links">
+        {(onRegenerate || onSpecify) && (
+          <div className="home-rail-actions">
             {onRegenerate && (
               <button
                 type="button"
@@ -420,9 +420,9 @@ function HomeRail({
                 Specify mix
               </button>
             )}
-            {links}
           </div>
         )}
+        {links && <div className="sec-head-links">{links}</div>}
       </div>
       {children}
     </section>
