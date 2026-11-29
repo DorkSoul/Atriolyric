@@ -70,6 +70,7 @@ from app.schemas import (
     BulkRemoveOut,
     BulkTagEditIn,
     BulkTagEditOut,
+    FolderListOut,
     LibraryRootIn,
     LibraryRootOut,
     LibraryRootUpdate,
@@ -305,6 +306,46 @@ def _normalize_root_path(raw: str) -> str:
     if not path.is_absolute():
         raise HTTPException(422, "Library root path must be absolute")
     return str(path.resolve(strict=False))
+
+
+# Kernel and device trees at the top of a container never hold a library.
+_HIDDEN_TOP_FOLDERS = {"proc", "sys", "dev", "run"}
+_MAX_LISTED_FOLDERS = 2000
+
+
+@router.get("/folders", response_model=FolderListOut)
+def list_folders(path: Annotated[str, Query(max_length=4096)] = "/") -> dict:
+    """The folders inside one folder of the server's filesystem, for picking
+    a library root path. Only names are listed; nothing is read or changed."""
+    folder = Path(_normalize_root_path(path or "/"))
+    try:
+        entries = list(folder.iterdir())
+    except FileNotFoundError:
+        raise HTTPException(404, "That folder does not exist") from None
+    except NotADirectoryError:
+        raise HTTPException(422, "That path is not a folder") from None
+    except PermissionError:
+        raise HTTPException(403, "The server cannot read that folder") from None
+    except OSError as exc:
+        raise HTTPException(422, f"Could not open that folder: {exc.strerror}") from None
+    names = []
+    for entry in entries:
+        if entry.name.startswith("."):
+            continue
+        if folder.parent == folder and entry.name in _HIDDEN_TOP_FOLDERS:
+            continue
+        try:
+            if entry.is_dir():
+                names.append(entry.name)
+        except OSError:
+            continue
+    names.sort(key=lambda name: (name.casefold(), name))
+    return {
+        "path": str(folder),
+        "parent": None if folder.parent == folder else str(folder.parent),
+        "folders": names[:_MAX_LISTED_FOLDERS],
+        "truncated": len(names) > _MAX_LISTED_FOLDERS,
+    }
 
 
 @router.post("/roots", response_model=LibraryRootOut)

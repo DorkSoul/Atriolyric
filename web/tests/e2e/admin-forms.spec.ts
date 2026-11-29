@@ -115,6 +115,36 @@ test('a refused new library root keeps its path, name and shared box', async ({ 
   await expect(addRow.getByLabel('Shared (visible to everyone)')).not.toBeChecked()
 })
 
+test('the folder picker browses the server\'s folders and fills the path box', async ({ page }) => {
+  await openAdmin(page)
+  const roots = rootsSection(page)
+  const addRow = roots.locator('form.admin-create-row').last()
+  await addRow.getByPlaceholder('Filesystem path').fill('/not/there')
+  await addRow.getByRole('button', { name: 'Browse…' }).click()
+  const picker = page.getByRole('dialog', { name: 'Choose a folder' })
+  const folders = picker.getByRole('list', { name: 'Folders' })
+  // A typed path that does not exist starts at the top.
+  await expect(folders.getByRole('button', { name: 'media' })).toBeVisible()
+  await folders.getByRole('button', { name: 'media' }).click()
+  await folders.getByRole('button', { name: 'music' }).click()
+  await expect(picker.getByText('No folders inside this one.')).toBeVisible()
+  await folders.getByRole('button', { name: /up one folder/ }).click()
+  await folders.getByRole('button', { name: 'archive' }).click()
+  await picker.getByRole('button', { name: 'Use this folder' }).click()
+  await expect(picker).toBeHidden()
+  await expect(addRow.getByPlaceholder('Filesystem path')).toHaveValue('/media/archive')
+
+  // The edit form's picker starts at the root's own path.
+  const music = roots.locator('.admin-root-row').filter({ hasText: /^Music\b/ })
+  await music.getByRole('button', { name: 'Edit' }).click()
+  const form = music.locator('form.admin-root-edit')
+  await form.getByPlaceholder('Filesystem path').fill('/media/music')
+  await form.getByRole('button', { name: 'Browse…' }).click()
+  await expect(picker.getByText('No folders inside this one.')).toBeVisible()
+  await picker.getByRole('button', { name: 'Cancel' }).click()
+  await expect(form.getByPlaceholder('Filesystem path')).toHaveValue('/media/music')
+})
+
 test('a refused library root edit keeps what was changed', async ({ page }) => {
   await openAdmin(page)
   await refuse(page, 'PATCH', /\/api\/admin\/roots\/1$/, 'That folder does not exist.')

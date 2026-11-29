@@ -133,6 +133,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/folders": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Folders
+         * @description The folders inside one folder of the server's filesystem, for picking
+         *     a library root path. Only names are listed; nothing is read or changed.
+         */
+        get: operations["list_folders_api_admin_folders_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/media/{media_item_id}/tags": {
         parameters: {
             query?: never;
@@ -3492,6 +3513,17 @@ export interface components {
              */
             truncated: boolean;
         };
+        /** FolderListOut */
+        FolderListOut: {
+            /** Folders */
+            folders: string[];
+            /** Parent */
+            parent: string | null;
+            /** Path */
+            path: string;
+            /** Truncated */
+            truncated: boolean;
+        };
         /** GenerateCollectionPlaylistIn */
         GenerateCollectionPlaylistIn: {
             /** Album */
@@ -5151,6 +5183,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RemovedCountOut"];
+                };
+            };
+        };
+    };
+    list_folders_api_admin_folders_get: {
+        parameters: {
+            query?: {
+                path?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FolderListOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

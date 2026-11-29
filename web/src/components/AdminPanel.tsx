@@ -14,6 +14,7 @@ import { ErrorState, LoadingState } from './ErrorState'
 import { errorMessage } from '../errorMessage'
 import { useAsync } from '../useAsync'
 import { Switch } from './Switch'
+import { FolderPickerModal } from './FolderPickerModal'
 
 function formatDuration(seconds: number | null): string | null {
   if (seconds == null) return null
@@ -192,6 +193,8 @@ function AdminTools() {
   const [rootMessage, setRootMessage] = useState<string | null>(null)
   const [editRootId, setEditRootId] = useState<number | null>(null)
   const [editPath, setEditPath] = useState('')
+  // Which path box the folder picker fills, while it is open.
+  const [folderPicker, setFolderPicker] = useState<'new' | 'edit' | null>(null)
   const [editName, setEditName] = useState('')
   const [editShared, setEditShared] = useState(true)
   const [scanMessages, setScanMessages] = useState<Record<number, string>>({})
@@ -639,6 +642,7 @@ function AdminTools() {
                     value={editPath}
                     onChange={(e) => setEditPath(e.target.value)}
                   />
+                  <button type="button" onClick={() => setFolderPicker('edit')}>Browse…</button>
                   <input
                     aria-label="Display name"
                     placeholder="Display name"
@@ -776,6 +780,7 @@ function AdminTools() {
             onChange={(e) => setNewRootPath(e.target.value)}
             autoComplete="off"
           />
+          <button type="button" onClick={() => setFolderPicker('new')}>Browse…</button>
           <input
             aria-label="Display name"
             placeholder="Display name"
@@ -790,6 +795,13 @@ function AdminTools() {
         </form>
         {rootError && !rootFormBusy && <p className="login-error" role="alert">{rootError}</p>}
         {rootMessage && !rootFormBusy && <p className="admin-scan-message" role="status">{rootMessage}</p>}
+        {folderPicker && (
+          <FolderPickerModal
+            startPath={folderPicker === 'edit' ? editPath : newRootPath}
+            onPick={folderPicker === 'edit' ? setEditPath : setNewRootPath}
+            onClose={() => setFolderPicker(null)}
+          />
+        )}
       </section>
       </>
       )}

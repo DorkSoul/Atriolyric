@@ -1,0 +1,65 @@
+/* Folder picker for a library root path (components/FolderPickerModal.tsx). */
+
+.modal-panel.folder-picker {
+  max-width: 32rem;
+}
+
+.folder-picker-path {
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 0.85rem;
+  overflow-wrap: anywhere;
+}
+
+.folder-picker-body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  min-width: 0;
+}
+
+.folder-picker-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: min(55vh, 28rem);
+  overflow-y: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md, 0.5rem);
+}
+
+.folder-picker-list button {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  width: 100%;
+  min-height: 2.5rem;
+  padding: 0 0.75rem;
+  background: none;
+  border: 0;
+  border-radius: 0;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.folder-picker-list li + li button {
+  border-top: 1px solid var(--border);
+}
+
+.folder-picker-list svg {
+  flex: none;
+  width: 1.1rem;
+  height: 1.1rem;
+  color: var(--text-dim);
+}
+
+.folder-picker-note {
+  margin: 0;
+  color: var(--text-dim);
+  font-size: 0.85rem;
+}
+
+@media (hover: hover) {
+  .folder-picker-list button:hover:not(:disabled) {
+    background: var(--surface-2);
+  }
+}

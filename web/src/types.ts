@@ -34,6 +34,8 @@ export type CurrentUser = Schemas['UserOut']
 
 export type AdminUser = Schemas['AdminUserOut']
 
+export type FolderList = Schemas['FolderListOut']
+
 export type LibraryRoot = Omit<Schemas['LibraryRootOut'], 'active_task' | 'last_task'> & {
   active_task: LibraryTask | null
   last_task: LibraryTask | null

@@ -26,6 +26,7 @@ import type {
   Labels,
   Integration,
   LibraryRoot,
+  FolderList,
   LibraryRootSummary,
   LibraryStats,
   LibraryStorage,
@@ -1052,6 +1053,8 @@ export const api = {
     return result
   },
 
+  adminListFolders: (path?: string) =>
+    request<FolderList>(`/api/admin/folders${path ? `?path=${encodeURIComponent(path)}` : ''}`),
   adminListRoots: () => request<LibraryRoot[]>('/api/admin/roots'),
   adminCreateRoot: (path: string, displayName: string, isShared: boolean) =>
     request<LibraryRoot>('/api/admin/roots', {

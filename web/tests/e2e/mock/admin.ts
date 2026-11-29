@@ -118,6 +118,17 @@ export async function handleAdminRoutes({ state, route, url, method, path, body 
     await json(route, { ok: true })
     return true
   }
+  if (path === '/api/admin/folders' && method === 'GET') {
+    const tree: Record<string, string[]> = { '/': ['media', 'srv'], '/media': ['archive', 'music'], '/media/archive': [], '/media/music': [], '/srv': [] }
+    const at = url.searchParams.get('path') || '/'
+    if (!(at in tree)) {
+      await json(route, { detail: 'That folder does not exist' }, 404)
+      return true
+    }
+    const parent = at === '/' ? null : at.slice(0, at.lastIndexOf('/')) || '/'
+    await json(route, { path: at, parent, folders: tree[at], truncated: false })
+    return true
+  }
   if (path === '/api/admin/roots' && method === 'GET') {
     await json(route, state.roots)
     return true

@@ -562,6 +562,13 @@ class LibraryRootIn(BaseModel):
     is_shared: bool = True
 
 
+class FolderListOut(OutModel):
+    path: str
+    parent: str | None
+    folders: list[str]
+    truncated: bool
+
+
 class LibraryRootOut(OutModel):
     model_config = {"from_attributes": True}
 

@@ -224,6 +224,40 @@ def test_non_admin_gets_403_on_admin_routes(session_factory, client, db_session)
 
     resp = plain_client.get("/api/admin/users")
     assert resp.status_code == 403
+    assert plain_client.get("/api/admin/folders").status_code == 403
+
+
+def test_admin_folder_listing_shows_sorted_visible_subfolders_only(client, tmp_path):
+    (tmp_path / "beta").mkdir()
+    (tmp_path / "Alpha").mkdir()
+    (tmp_path / ".hidden").mkdir()
+    (tmp_path / "song.flac").write_bytes(b"")
+    (tmp_path / "linked").symlink_to(tmp_path / "beta")
+
+    resp = client.get("/api/admin/folders", params={"path": str(tmp_path / "beta" / "..")})
+    assert resp.status_code == 200
+    assert resp.json() == {
+        "path": str(tmp_path.resolve()),
+        "parent": str(tmp_path.resolve().parent),
+        "folders": ["Alpha", "beta", "linked"],
+        "truncated": False,
+    }
+
+
+def test_admin_folder_listing_of_the_top_has_no_parent_and_skips_system_trees(client):
+    body = client.get("/api/admin/folders").json()
+    assert body["path"] == "/"
+    assert body["parent"] is None
+    assert not {"proc", "sys", "dev", "run"} & set(body["folders"])
+
+
+def test_admin_folder_listing_refuses_bad_paths(client, tmp_path):
+    (tmp_path / "file.txt").write_text("x")
+    assert client.get("/api/admin/folders", params={"path": "relative"}).status_code == 422
+    assert client.get("/api/admin/folders", params={"path": str(tmp_path / "gone")}).status_code == 404
+    assert client.get("/api/admin/folders", params={"path": str(tmp_path / "file.txt")}).status_code == 422
+    with patch("pathlib.Path.iterdir", side_effect=PermissionError):
+        assert client.get("/api/admin/folders", params={"path": str(tmp_path)}).status_code == 403
 
 
 def test_admin_can_create_and_list_users(client):
