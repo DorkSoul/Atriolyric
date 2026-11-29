@@ -558,6 +558,66 @@ def test_resize_art_pipes_in_memory_art_through_stdin(tmp_path):
     assert output.read_bytes() == b"thumb"
 
 
+def test_resize_art_names_the_image_format_instead_of_letting_ffmpeg_guess(tmp_path):
+    """ffmpeg's probe took some ordinary embedded JPEGs for MPEG-TS and every
+    resize of them failed, so the demuxer always comes from the sniffed
+    bytes, for piped and stored art alike."""
+    # SOI then a frame header (16x16): the size is read before ffmpeg starts.
+    jpeg = b"\xff\xd8\xff\xc0\x00\x11\x08\x00\x10\x00\x10\x03" + b"\x00" * 9
+    stored = tmp_path / "art.jpg"
+    stored.write_bytes(jpeg)
+
+    def fake_ffmpeg(cmd, **kwargs):
+        Path(cmd[-1]).write_bytes(b"thumb")
+
+    with patch("app.art.subprocess.run", side_effect=fake_ffmpeg) as mock_run:
+        assert _resize_art(ArtBytes(jpeg, "image/png"), tmp_path / "a.jpg") is True
+        assert _resize_art(stored, tmp_path / "b.jpg") is True
+        # Not an image format the app knows: ffmpeg is never started.
+        assert _resize_art(ArtBytes(b"<svg>" + b"x" * 64, "image/jpeg"), tmp_path / "c.jpg") is False
+    for call in mock_run.call_args_list:
+        cmd = call.args[0]
+        assert cmd[cmd.index("-f") + 1] == "jpeg_pipe"
+        assert cmd.index("-f") < cmd.index("-i")
+    assert mock_run.call_count == 2
+
+
+@pytest.mark.skipif(shutil.which("ffmpeg") is None, reason="ffmpeg not installed")
+@pytest.mark.parametrize("extension", ["jpg", "png", "webp"])
+def test_real_ffmpeg_resizes_each_named_format_from_a_pipe(tmp_path, extension):
+    import subprocess
+
+    source = tmp_path / f"in.{extension}"
+    subprocess.run(
+        ["ffmpeg", "-y", "-loglevel", "error", "-f", "lavfi", "-i", "testsrc=size=900x600",
+         "-frames:v", "1", str(source)],
+        check=True,
+    )
+    out = tmp_path / "thumb.jpg"
+    assert _resize_art(ArtBytes(source.read_bytes(), "image/x"), out) is True
+    assert out.read_bytes()[:2] == b"\xff\xd8"
+
+
+def test_backfill_does_not_count_art_that_could_not_be_resized(
+    db_session, library_dir, session_factory, monkeypatch, caplog
+):
+    """A failed resize hands back the full-size art; that track still has no
+    thumbnail, so it is reported as such instead of as generated."""
+    from app import art
+
+    item = _scan_one(
+        db_session, library_dir, title="T", artist="A", album="B", genre="Rock", embed_art=JPEG_BYTES
+    )
+    art_thumb_path(item.id).unlink(missing_ok=True)
+    monkeypatch.setattr(art, "SessionLocal", session_factory)
+    with patch("app.art._resize_art", return_value=False), caplog.at_level("WARNING", logger="app.art"):
+        assert art.backfill_art_thumbs() == 0
+    assert f"1 tracks have art that could not be resized (they show full-size art; tried again at the next start), e.g. ids {item.id}" in caplog.text
+    db_session.expire_all()
+    # Not marked as having no art: album and artist tiles still pick it.
+    assert db_session.get(MediaItem, item.id).art_checked_mtime is None
+
+
 # --- the backfill remembers what it probed; remote back-off -----------------
 
 

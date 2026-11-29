@@ -1,4 +1,5 @@
 import base64
+import logging
 import os
 import socket
 import subprocess
@@ -26,6 +27,8 @@ from app.db import SessionLocal
 from app.image_sniff import decodable_size, sniff_image, sniff_mime, too_large
 from app.models import MediaItem, MediaKind
 from app.video_meta import FFMPEG_BINARY, INPUT_PROTOCOLS
+
+logger = logging.getLogger(__name__)
 
 # Grid tiles (Artists/Albums/Playlists/track rows) only ever display art at a
 # few hundred pixels at most - serving the original embedded picture (often
@@ -332,6 +335,12 @@ def _read_head(path: Path) -> bytes:
         return handle.read(HEADER_BYTES)
 
 
+# The input format is named, never probed: on a pipe ffmpeg guesses from the
+# bytes, and some ordinary JPEGs' scan data looks enough like MPEG-TS that the
+# probe picks that and fails ("could not find codec parameters").
+_FFMPEG_IMAGE_DEMUXERS = {".jpg": "jpeg_pipe", ".png": "png_pipe", ".webp": "webp_pipe", ".gif": "gif"}
+
+
 def _resize_art(src: Path | ArtBytes, out_path: Path) -> bool:
     """Downscale to THUMB_MAX_DIMENSION via ffmpeg (already a dependency for
     video thumbnails, so this needs no new library). In-memory art is piped
@@ -345,7 +354,9 @@ def _resize_art(src: Path | ArtBytes, out_path: Path) -> bool:
         )
         # Read the size from the header first: ffmpeg would allocate for
         # whatever the header claims before it notices the file is tiny.
-        if not decodable_size(src.data if isinstance(src, ArtBytes) else _read_head(src)):
+        head = src.data if isinstance(src, ArtBytes) else _read_head(src)
+        demuxer = _FFMPEG_IMAGE_DEMUXERS.get(sniff_image(head) or "")
+        if demuxer is None or not decodable_size(head):
             return False
         with _resize_slots:
             subprocess.run(  # noqa: S603 - fixed argv list, no shell; paths come from the library, never a command
@@ -353,6 +364,8 @@ def _resize_art(src: Path | ArtBytes, out_path: Path) -> bool:
                     FFMPEG_BINARY,
                     "-y",
                     *INPUT_PROTOCOLS,
+                    "-f",
+                    demuxer,
                     "-i",
                     source,
                     "-vf",
@@ -419,6 +432,7 @@ def backfill_art_thumbs(progress_cb: Callable[[int], None] | None = None) -> int
     download failed for now - that one is tried again later.
     """
     done = 0
+    unresized: list[int] = []
     db = SessionLocal()
     try:
         # Only items that can actually have art, whose thumb file doesn't
@@ -453,8 +467,14 @@ def backfill_art_thumbs(progress_cb: Callable[[int], None] | None = None) -> int
                 # item's root (None if the file has vanished - ensure_*
                 # then simply finds nothing to extract).
                 file_path = media_file_path(item, require_file=True)
-                if ensure_art_thumb_cached(item, file_path) is not None:
-                    done += 1
+                result = ensure_art_thumb_cached(item, file_path)
+                if result is not None:
+                    # The full-size art comes back when it could not be
+                    # resized: that track has art but still no thumbnail.
+                    if result == art_thumb_path(item_id):
+                        done += 1
+                    else:
+                        unresized.append(item_id)
                 elif file_path is not None and not _remote_backed_off(item_id):
                     # By id: a row deleted meanwhile is simply not updated.
                     db.execute(
@@ -467,4 +487,10 @@ def backfill_art_thumbs(progress_cb: Callable[[int], None] | None = None) -> int
                 progress_cb(done)
     finally:
         db.close()
+    if unresized:
+        logger.warning(
+            "Art thumbnail backfill: %d tracks have art that could not be resized "
+            "(they show full-size art; tried again at the next start), e.g. ids %s",
+            len(unresized), ", ".join(map(str, unresized[:10])),
+        )
     return done
