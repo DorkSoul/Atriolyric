@@ -25,6 +25,7 @@
 - [How it works](#how-it-works)
 - [Developer setup](#developer-setup)
 - [Licence](#licence)
+- [Support](#support)
 
 ## Features
 
@@ -396,3 +397,9 @@ Atriolyric is free software, licensed under the
 [GNU Affero General Public License v3.0 or later](LICENSE). If you run a
 modified version for other people over a network, the AGPL requires you to
 offer them its source code.
+
+## Support
+
+Atriolyric is free and has no ads or paid tier. If it is useful to you and
+you would like to help keep it going, you can sponsor it on
+[GitHub Sponsors](https://github.com/sponsors/DorkSoul).
