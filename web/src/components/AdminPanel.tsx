@@ -93,6 +93,7 @@ function TaskProgress({ task }: { task: LibraryTask }) {
       <progress value={task.processed} max={Math.max(task.total, 1)} />
       <small>Successes: {successes.toLocaleString()} · Failures: {failures.toLocaleString()}</small>
       <small>{[speed, eta && `ETA ${eta}`].filter(Boolean).join(' · ') || 'Estimating speed…'}</small>
+      {task.note && <small className="admin-task-note">{task.note}</small>}
     </div>
   )
 }

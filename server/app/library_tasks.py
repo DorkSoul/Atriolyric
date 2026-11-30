@@ -141,14 +141,13 @@ def _iter_items(
 
 # A bulk provider task rides out a provider outage or rate limit: each
 # failure in a row pauses it a little longer (2, 4, 8 ... s, at most
-# FAILURE_PAUSE_CAP). It stops only once a streak of at least
-# PROVIDER_FAILURE_LIMIT failures has spent OUTAGE_PAUSE_BUDGET pausing
-# (about 15 minutes of failures) - a long outage, where marching on would
-# only mark every remaining item "retry". A task over a big library runs for
-# hours, so a minute-long blip at the provider must not end it.
+# FAILURE_PAUSE_CAP). It never stops itself over failures: a task over a big
+# library runs for hours, and an outage of any length only slows it down.
+# Items that failed are left "retry" for the next run. From
+# PROVIDER_FAILURE_LIMIT failures in a row the running task carries a note
+# saying so, cleared by the next success.
 PROVIDER_FAILURE_LIMIT = 5
 FAILURE_PAUSE_CAP = 300.0
-OUTAGE_PAUSE_BUDGET = 900.0
 
 
 def _failure_pause(task_id: int, seconds: float) -> None:
@@ -161,31 +160,51 @@ def _failure_pause(task_id: int, seconds: float) -> None:
 
 
 class _FailureStreak:
-    def __init__(self, task_id: int) -> None:
-        self.task_id = task_id
+    def __init__(self, db: Session, task: LibraryTask) -> None:
+        self.db = db
+        self.task = task
         self.count = 0
-        self.paused = 0.0
+        self.note: str | None = None
+        # The note the task had before this streak's (a full setup's scan
+        # step leaves one), put back when the streak ends.
+        self.earlier_note: str | None = None
+        _open_streaks[task.id] = self
 
-    def record(self, failure: str | None) -> str | None:
+    def record(self, failure: str | None) -> None:
         """One item's outcome: `failure` is the provider's reason when it
-        failed, None otherwise. Pauses after a failure; returns the task's
-        error message once the streak is a long outage (see
-        OUTAGE_PAUSE_BUDGET)."""
+        failed, None otherwise. Pauses after a failure."""
         if failure is None:
             self.count = 0
-            self.paused = 0.0
-            return None
+            self.restore_note()
+            return
         self.count += 1
-        if self.count >= PROVIDER_FAILURE_LIMIT and self.paused >= OUTAGE_PAUSE_BUDGET:
-            minutes = round(self.paused / 60)
-            return (
-                f"Stopped after {self.count} provider failures in a row over about {minutes} minutes "
-                f"(last: {failure}). The service may be down or rate limiting - try again later."
-            )
         seconds = min(2.0**self.count, FAILURE_PAUSE_CAP)
-        self.paused += seconds
-        _failure_pause(self.task_id, seconds)
-        return None
+        if self.count >= PROVIDER_FAILURE_LIMIT:
+            if self.note is None:
+                self.earlier_note = self.task.note
+            self.note = (
+                f"{self.count} provider failures in a row (last: {failure}). The service may be down "
+                f"or rate limiting - waiting {round(seconds)} s between tries and carrying on. "
+                "Tracks that failed are retried on the next run."
+            )
+            self.task.note = self.note
+            self.db.commit()
+        _failure_pause(self.task.id, seconds)
+
+    def restore_note(self) -> None:
+        """Take this streak's note off the task (saved by the caller's next
+        commit), putting back the one it replaced."""
+        if self.note is None:
+            return
+        if self.task.note == self.note:
+            self.task.note = self.earlier_note
+        self.note = None
+        self.earlier_note = None
+
+
+# The running bulk step's streak per task id, so finishing the step takes
+# its outage note off the task.
+_open_streaks: dict[int, _FailureStreak] = {}
 
 
 # Full setup tasks between steps: a step "completing" leaves them running
@@ -196,6 +215,9 @@ _continuing_tasks: set[int] = set()
 def _finish_task(
     db: Session, task: LibraryTask, status: str, error: str | None = None
 ) -> None:
+    streak = _open_streaks.pop(task.id, None)
+    if streak is not None:
+        streak.restore_note()
     if status == "completed" and task.id in _continuing_tasks:
         task.updated_at = utcnow()
         db.commit()
@@ -310,7 +332,7 @@ def _run_enrichment_task(
         db.commit()
         last_saved_at = [0.0]
         matched = 0
-        streak = _FailureStreak(task.id)
+        streak = _FailureStreak(db, task)
         # Each album touched is re-derived once per chunk, not once per track
         # (enrich_media_item defers it to the batch). No undefer: the only
         # read of musicbrainz_metadata_json follows enrich setting it.
@@ -327,11 +349,7 @@ def _run_enrichment_task(
                     refresh_batched_albums(db)
                 _save_progress(db, task, processed, len(ids), last_saved_at)
                 failure = item.musicbrainz_last_error or "MusicBrainz failed"
-                stop_error = streak.record(failure if result.get("status") == "retry" else None)
-                if stop_error:
-                    refresh_batched_albums(db)
-                    _finish_task(db, task, "failed", stop_error)
-                    return
+                streak.record(failure if result.get("status") == "retry" else None)
                 if _task_stop_requested(db, task.id):
                     refresh_batched_albums(db)
                     _finish_task(db, task, "stopped")
@@ -374,7 +392,7 @@ def _run_mbid_lookup_task(
         task.total = len(ids)
         db.commit()
         saved_at, matched = [0.0], 0
-        streak = _FailureStreak(task.id)
+        streak = _FailureStreak(db, task)
         for processed, item in _iter_items(db, ids):
             if item is None:  # deleted since the ids were listed
                 _save_progress(db, task, processed, len(ids), saved_at)
@@ -401,10 +419,7 @@ def _run_mbid_lookup_task(
                 item.musicbrainz_last_attempt_at = utcnow()
             task.matched = matched
             _save_progress(db, task, processed, len(ids), saved_at)
-            stop_error = streak.record(result.error)
-            if stop_error:
-                _finish_task(db, task, "failed", stop_error)
-                return
+            streak.record(result.error)
             if _task_stop_requested(db, task.id):
                 _finish_task(db, task, "stopped")
                 return
@@ -445,7 +460,7 @@ def _run_listenbrainz_tags_task(root_id: int, task_id: int, refresh_all: bool = 
         task.total = len(ids)
         db.commit()
         saved_at, matched = [0.0], 0
-        streak = _FailureStreak(task.id)
+        streak = _FailureStreak(db, task)
         for start in range(0, len(ids), _TAG_BATCH):
             # One query per batch; a row deleted since the ids were listed
             # is simply not there.
@@ -456,7 +471,7 @@ def _run_listenbrainz_tags_task(root_id: int, task_id: int, refresh_all: bool = 
             mbids = sorted({mbid for mbid in artist_of.values() if mbid})
             with bulk():
                 tags = listenbrainz.artist_tags(mbids)
-            stop_error = streak.record(None if tags is not None else "ListenBrainz did not answer")
+            streak.record(None if tags is not None else "ListenBrainz did not answer")
             if tags is not None:
                 splits = {mbid: split_known_genres(db, rows) for mbid, rows in tags.items()}
                 for item in batch:
@@ -468,9 +483,6 @@ def _run_listenbrainz_tags_task(root_id: int, task_id: int, refresh_all: bool = 
                 db.commit()
             task.matched = matched
             _save_progress(db, task, min(start + _TAG_BATCH, len(ids)), len(ids), saved_at)
-            if stop_error:
-                _finish_task(db, task, "failed", stop_error)
-                return
             if _task_stop_requested(db, task.id):
                 _finish_task(db, task, "stopped")
                 return
@@ -511,7 +523,7 @@ def _run_cover_art_task(root_id: int, task_id: int) -> None:
         task.updated_at = utcnow()
         db.commit()
         last_saved_at = [0.0]
-        streak = _FailureStreak(task.id)
+        streak = _FailureStreak(db, task)
         # The release id comes from the stored recording.
         for processed, item in _iter_items(db, ids, [undefer(MediaItem.musicbrainz_metadata_json)]):
             if item is None:  # deleted since the ids were listed
@@ -522,10 +534,7 @@ def _run_cover_art_task(root_id: int, task_id: int) -> None:
                 matched += 1
             task.matched = matched
             _save_progress(db, task, processed, len(ids), last_saved_at)
-            stop_error = streak.record(result.get("error") if result.get("failed") else None)
-            if stop_error:
-                _finish_task(db, task, "failed", stop_error)
-                return
+            streak.record(result.get("error") if result.get("failed") else None)
             if _task_stop_requested(db, task.id):
                 _finish_task(db, task, "stopped")
                 return
@@ -576,7 +585,7 @@ def _run_artist_info_task(root_id: int, task_id: int, user_id: int) -> None:
         task.total = len(names)
         db.commit()
         saved_at, matched, photos = [0.0], 0, 0
-        streak = _FailureStreak(task.id)
+        streak = _FailureStreak(db, task)
         for processed, name in enumerate(names, start=1):
             _commit_before_provider_call(db)
             # Several providers per artist: any of them failing counts.
@@ -593,10 +602,7 @@ def _run_artist_info_task(root_id: int, task_id: int, user_id: int) -> None:
                 matched += 1
             task.matched = matched
             _save_progress(db, task, processed, len(names), saved_at)
-            stop_error = streak.record(failures[-1] if failures else None)
-            if stop_error:
-                _finish_task(db, task, "failed", stop_error)
-                return
+            streak.record(failures[-1] if failures else None)
             if _task_stop_requested(db, task.id):
                 _finish_task(db, task, "stopped")
                 return

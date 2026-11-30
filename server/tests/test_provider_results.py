@@ -410,7 +410,7 @@ def test_musicbrainz_503_pauses_for_its_retry_after():
     assert 8 < _paused(musicbrainz) <= 9
 
 
-# --- bulk tasks stop on an outage --------------------------------------------------
+# --- bulk tasks ride out an outage -------------------------------------------------
 
 
 def _root_with_tracks(db_session, count=8):
@@ -431,10 +431,17 @@ def _root_with_tracks(db_session, count=8):
     return root, task
 
 
-def test_a_bulk_task_rides_out_a_blip_and_stops_on_a_long_outage(db_session, monkeypatch):
+def test_a_bulk_task_rides_out_a_long_outage_without_stopping(db_session, monkeypatch):
     root, task = _root_with_tracks(db_session, 14)
     pauses: list[float] = []
-    monkeypatch.setattr(library_tasks, "_failure_pause", lambda task_id, seconds: pauses.append(seconds))
+    notes: list[str | None] = []
+
+    def pause(task_id, seconds):
+        pauses.append(seconds)
+        db_session.expire_all()
+        notes.append(db_session.get(LibraryTask, task_id).note)
+
+    monkeypatch.setattr(library_tasks, "_failure_pause", pause)
     calls = []
 
     def outage(item):
@@ -445,12 +452,50 @@ def test_a_bulk_task_rides_out_a_blip_and_stops_on_a_long_outage(db_session, mon
     library_tasks._run_mbid_lookup_task(root.id, task.id)
     db_session.expire_all()
     finished = db_session.get(LibraryTask, task.id)
-    assert finished.status == "failed"
-    assert "11 provider failures in a row over about 18 minutes" in finished.error
-    assert "MusicBrainz HTTP 503" in finished.error
-    assert len(calls) == 11  # stopped instead of marching through all 14
-    # Growing pauses, capped at 5 minutes; stopped once they passed 15 minutes.
-    assert pauses == [2, 4, 8, 16, 32, 64, 128, 256, 300, 300]
+    assert finished.status == "completed" and finished.error is None
+    assert len(calls) == 14  # every track was tried
+    # Growing pauses, capped at 5 minutes.
+    assert pauses == [2, 4, 8, 16, 32] + [64, 128, 256] + [300] * 6
+    # The running task says why it is slow from the 5th failure in a row...
+    assert notes[:4] == [None] * 4
+    assert "5 provider failures in a row (last: MusicBrainz HTTP 503)" in notes[4]
+    assert "14 provider failures in a row" in notes[-1]
+    # ...and the finished task does not keep that note.
+    assert finished.note is None
+    statuses = {item.musicbrainz_lookup_status for item in db_session.query(MediaItem)}
+    assert statuses == {"retry"}  # left for the next run
+
+
+def test_a_success_clears_the_outage_note_and_keeps_an_earlier_one(db_session, monkeypatch):
+    root, task = _root_with_tracks(db_session, 8)
+    task.note = "3 tracks look missing"
+    db_session.commit()
+    notes: list[str | None] = []
+
+    def pause(task_id, seconds):
+        db_session.expire_all()
+        notes.append(db_session.get(LibraryTask, task_id).note)
+
+    monkeypatch.setattr(library_tasks, "_failure_pause", pause)
+    outcomes = iter(
+        [musicbrainz.LookupResult(error="x")] * 6 + [musicbrainz.LookupResult(value={"recording_mbid": "r"})] * 2
+    )
+    seen_after_success: list[str | None] = []
+
+    def lookup(item):
+        result = next(outcomes)
+        if len(notes) == 6:
+            db_session.expire_all()
+            seen_after_success.append(db_session.get(LibraryTask, task.id).note)
+        return result
+
+    monkeypatch.setattr(library_tasks, "_lookup_recording", lookup)
+    library_tasks._run_mbid_lookup_task(root.id, task.id)
+    db_session.expire_all()
+    assert "provider failures in a row" in (notes[-1] or "")
+    # The second success sees the note put back by the first.
+    assert seen_after_success[-1] == "3 tracks look missing"
+    assert db_session.get(LibraryTask, task.id).note == "3 tracks look missing"
 
 
 def test_a_minute_long_blip_does_not_stop_a_task(db_session, monkeypatch):
@@ -482,7 +527,7 @@ def test_a_success_resets_the_failure_streak(db_session, monkeypatch):
 
 
 @pytest.mark.parametrize("kind", ["enrich", "listenbrainz", "cover_art", "artist_info"])
-def test_every_bulk_provider_task_stops_on_an_outage(db_session, monkeypatch, kind):
+def test_every_bulk_provider_task_rides_out_an_outage(db_session, monkeypatch, kind):
     root, task = _root_with_tracks(db_session, 12)
     monkeypatch.setattr(library_tasks, "_failure_pause", lambda task_id, seconds: None)
     if kind == "enrich":
@@ -525,7 +570,7 @@ def test_every_bulk_provider_task_stops_on_an_outage(db_session, monkeypatch, ki
         library_tasks._run_artist_info_task(root.id, task.id, admin.id)
     db_session.expire_all()
     finished = db_session.get(LibraryTask, task.id)
-    assert finished.status == "failed" and "provider failures in a row" in finished.error
+    assert finished.status == "completed" and finished.error is None
 
 
 def test_failure_pause_wakes_when_the_task_is_stopped(monkeypatch):
