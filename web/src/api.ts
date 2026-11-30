@@ -1012,6 +1012,8 @@ export const api = {
     return result
   },
 
+  explorePreviewUrl: (artist: string) =>
+    `/api/library/discovery/explore/preview?artist=${encodeURIComponent(artist)}`,
   streamUrl: (mediaItemId: number, maxBitrateKbps?: number | null) =>
     maxBitrateKbps ? `/api/stream/${mediaItemId}?max_bitrate=${maxBitrateKbps}` : `/api/stream/${mediaItemId}`,
   // How to load a media item: straight from the stream URL, or through HLS

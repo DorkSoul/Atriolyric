@@ -362,6 +362,8 @@ test.describe('Atriolyric browser flows', () => {
     const preview = exploreRail.locator('button[title="Play 30s preview"]').first()
     await preview.click()
     await expect(page.locator('button[title="Pause preview"]')).toBeVisible()
+    // Played through the server, which re-signs Deezer's short-lived URL.
+    await expect.poll(() => sawCall(mock, '/api/library/discovery/explore/preview', 'GET')).toBe(true)
     await page.locator('button[title="Pause preview"]').click()
     await expect(exploreRail.locator('button[title="Play 30s preview"]').first()).toBeVisible()
 

@@ -1,5 +1,8 @@
+import re
 import threading
+import time
 from time import monotonic as _clock
+from urllib.parse import urlsplit
 
 import httpx
 
@@ -158,6 +161,38 @@ def _remember(artist_name: str, value: object) -> None:
             for old in sorted(_memory, key=lambda k: _memory[k][0])[: MEMORY_MAX_ENTRIES // 2]:
                 del _memory[old]
         _memory[_key(artist_name)] = (_clock(), value)
+
+
+# Deezer signs a preview URL for a short time (15 minutes in 2026-11) in its
+# `hdnea=exp=<unix time>~...` query; after that the CDN answers 403. A URL
+# with less than this left is asked for again before it is played.
+PREVIEW_URL_MARGIN_SECONDS = 120
+_EXP_RE = re.compile(r"(?:^|[?&~])(?:hdnea=)?exp=(\d+)")
+
+
+def _preview_url_usable(url: str) -> bool:
+    """False when the signed URL has expired or nearly has. A URL without an
+    expiry is taken as usable."""
+    match = _EXP_RE.search(urlsplit(url).query)
+    if not match:
+        return True
+    return int(match.group(1)) - time.time() > PREVIEW_URL_MARGIN_SECONDS
+
+
+def fresh_preview_url(artist_name: str) -> str | None:
+    """A preview URL for the artist that is still signed for a while: the
+    remembered one while it is, otherwise Deezer is asked again (and the
+    answer remembered). None when there is no preview or Deezer failed."""
+    known, track = peek_preview(artist_name)
+    if known and track and _preview_url_usable(str(track.get("preview_url") or "")):
+        return str(track["preview_url"])
+    with recording_failures() as failures:
+        track = search_artist_track(artist_name)
+    if failures:
+        note_failure(failures[-1])
+        return None
+    _remember(artist_name, track)
+    return str(track["preview_url"]) if track else None
 
 
 def artist_preview(artist_name: str) -> dict | None:

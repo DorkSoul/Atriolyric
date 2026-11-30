@@ -26,6 +26,11 @@ export async function handleDiscoveryRoutes({ state, route, method, path, body }
     })
     return true
   }
+  if (path === '/api/library/discovery/explore/preview' && method === 'GET') {
+    // The server redirects to a freshly signed Deezer URL; media is stubbed here.
+    await route.fulfill({ status: 200, contentType: 'audio/mpeg', body: '' })
+    return true
+  }
   if (path === '/api/library/discovery/settings') {
     if (method === 'PUT') {
       state.discoverySettings = {

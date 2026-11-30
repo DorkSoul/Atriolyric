@@ -103,3 +103,51 @@ def test_search_artist_track_returns_none_when_no_results_have_previews():
     fake_response.json.return_value = {"data": [{"title": "No Preview", "artist": {"name": "Queen"}}]}
     with patch("app.metadata_providers.deezer.httpx.get", return_value=fake_response):
         assert deezer.search_artist_track("Queen") is None
+
+
+def _signed(exp: int) -> str:
+    return (
+        "https://cdnt-preview.example/api/1/1/a.mp3"
+        f"?hdnea=exp={exp}~acl=/api/1/1/a.mp3*~data=user_id=0~hmac=abc"
+    )
+
+
+def test_preview_url_usable_reads_the_signed_expiry():
+    now = 1_800_000_000
+    with patch("app.metadata_providers.deezer.time.time", return_value=now):
+        assert deezer._preview_url_usable(_signed(now + 900))
+        assert not deezer._preview_url_usable(_signed(now + 60))
+        assert not deezer._preview_url_usable(_signed(now - 1))
+        assert deezer._preview_url_usable("https://example.com/unsigned.mp3")
+
+
+def test_fresh_preview_url_reuses_a_url_still_signed():
+    now = 1_800_000_000
+    deezer._remember("Some Band", {"preview_url": _signed(now + 900)})
+    with (
+        patch("app.metadata_providers.deezer.time.time", return_value=now),
+        patch("app.metadata_providers.deezer.search_artist_track") as search,
+    ):
+        assert deezer.fresh_preview_url("Some Band") == _signed(now + 900)
+    search.assert_not_called()
+
+
+def test_fresh_preview_url_asks_again_once_the_url_expired():
+    now = 1_800_000_000
+    deezer._remember("Some Band", {"preview_url": _signed(now - 10)})
+    with (
+        patch("app.metadata_providers.deezer.time.time", return_value=now),
+        patch(
+            "app.metadata_providers.deezer.search_artist_track",
+            return_value={"preview_url": _signed(now + 900)},
+        ),
+    ):
+        assert deezer.fresh_preview_url("Some Band") == _signed(now + 900)
+        # The new answer is remembered for the next play.
+        assert deezer.peek_preview("Some Band") == (True, {"preview_url": _signed(now + 900)})
+
+
+def test_fresh_preview_url_is_none_when_deezer_fails():
+    deezer._remember("Some Band", {"preview_url": _signed(1)})
+    with patch("app.metadata_providers.deezer.httpx.get", side_effect=OSError("down")):
+        assert deezer.fresh_preview_url("Some Band") is None

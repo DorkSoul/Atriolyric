@@ -536,6 +536,43 @@ def test_explore_endpoint_is_wired_up(client):
     assert resp.json() == {"seed_artists": [], "results": []}
 
 
+def test_explore_preview_endpoint_redirects_to_a_fresh_url(client, db_session):
+    user = db_session.query(User).one()
+    db_session.add(DiscoveryState(user_id=user.id, explore_results_json=[{"artist": "Some Band"}]))
+    db_session.commit()
+
+    with patch(
+        "app.discovery.explore.deezer.fresh_preview_url",
+        return_value="https://cdn.example/preview.mp3",
+    ) as fresh:
+        resp = client.get(
+            "/api/library/discovery/explore/preview",
+            params={"artist": "some band"},
+            follow_redirects=False,
+        )
+
+    assert resp.status_code == 302
+    assert resp.headers["location"] == "https://cdn.example/preview.mp3"
+    assert resp.headers["cache-control"] == "no-store"
+    fresh.assert_called_once_with("some band")
+
+
+def test_explore_preview_endpoint_refuses_artists_not_in_explore(client, db_session):
+    user = db_session.query(User).one()
+    db_session.add(DiscoveryState(user_id=user.id, explore_results_json=[{"artist": "Some Band"}]))
+    db_session.commit()
+
+    with patch("app.discovery.explore.deezer.fresh_preview_url") as fresh:
+        resp = client.get(
+            "/api/library/discovery/explore/preview",
+            params={"artist": "Another Band"},
+            follow_redirects=False,
+        )
+
+    assert resp.status_code == 404
+    fresh.assert_not_called()
+
+
 def test_explore_skips_owned_artists_and_previews_the_rest(db_session):
     user = db_session.query(User).one()
     root = LibraryRoot(path="/fake", display_name="Fake")

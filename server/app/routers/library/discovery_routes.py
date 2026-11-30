@@ -1,11 +1,13 @@
 """Discovery playlist, explore and Song Mix generation routes."""
 
 from fastapi import APIRouter, HTTPException
+from fastapi.responses import RedirectResponse
 
 from app.deps import CurrentUser, DbSession
 from app.discovery import (
     InsufficientMatchesError,
     explore_new_artists,
+    explore_preview_url,
     generate_playlist_from_collection,
     generate_playlist_from_track,
     get_discovery_settings,
@@ -39,6 +41,16 @@ def explore_discovery(
     db: DbSession, user: CurrentUser
 ) -> DiscoveryExploreOut:
     return DiscoveryExploreOut(**explore_new_artists(db, user))
+
+
+@router.get("/discovery/explore/preview")
+def explore_preview(artist: str, db: DbSession, user: CurrentUser) -> RedirectResponse:
+    """Redirects to a freshly signed Deezer preview for one of the user's
+    Explore artists: the URLs Deezer hands out expire within minutes."""
+    url = explore_preview_url(db, user, artist)
+    if url is None:
+        raise HTTPException(404, "No preview for this artist right now")
+    return RedirectResponse(url, status_code=302, headers={"Cache-Control": "no-store"})
 
 
 @router.post("/discovery/generate", response_model=GeneratePlaylistOut)

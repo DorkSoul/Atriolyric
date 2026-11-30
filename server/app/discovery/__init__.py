@@ -19,6 +19,7 @@ from app.discovery.explore import (
     MAX_EXPLORE_CANDIDATES,
     MAX_EXPLORE_RESULTS,
     explore_new_artists,
+    explore_preview_url,
 )
 from app.discovery.labels import Label, parse_mix_selector, selector_display_name
 from app.discovery.mixes import (
@@ -100,6 +101,7 @@ __all__ = [
     "add_specified_mix_playlist",
     "build_specified_mix",
     "explore_new_artists",
+    "explore_preview_url",
     "generate_playlist_from_collection",
     "generate_playlist_from_track",
     "get_discovery_settings",

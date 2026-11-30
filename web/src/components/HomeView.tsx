@@ -1118,7 +1118,9 @@ export function HomeView({
     }
   }
 
-  function togglePreview(url: string) {
+  // `url` keys the playing card; the audio itself loads through the server,
+  // which redirects to a freshly signed Deezer URL (they expire in minutes).
+  function togglePreview(url: string, artist: string) {
     const audio = (previewAudioRef.current ??= new Audio())
     audio.onended = () => setPlayingPreviewUrl(null)
     if (playingPreviewUrl === url) {
@@ -1126,8 +1128,12 @@ export function HomeView({
       setPlayingPreviewUrl(null)
       return
     }
-    audio.src = url
-    audio.play().catch(() => {})
+    audio.src = api.explorePreviewUrl(artist)
+    audio.play().catch((err: unknown) => {
+      // AbortError: another card was started meanwhile, which stays marked.
+      if (err instanceof DOMException && err.name === 'AbortError') return
+      setPlayingPreviewUrl((current) => (current === url ? null : current))
+    })
     setPlayingPreviewUrl(url)
   }
 
@@ -1249,7 +1255,7 @@ export function HomeView({
                           key={track.preview_url}
                           track={track}
                           isPlaying={playingPreviewUrl === track.preview_url}
-                          onToggle={() => togglePreview(track.preview_url)}
+                          onToggle={() => togglePreview(track.preview_url, track.artist)}
                         />
                       ))}
                     </RailScroll>

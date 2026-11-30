@@ -1290,6 +1290,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/library/discovery/explore/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Explore Preview
+         * @description Redirects to a freshly signed Deezer preview for one of the user's
+         *     Explore artists: the URLs Deezer hands out expire within minutes.
+         */
+        get: operations["explore_preview_api_library_discovery_explore_preview_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/library/discovery/generate": {
         parameters: {
             query?: never;
@@ -7365,6 +7386,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DiscoveryExploreOut"];
+                };
+            };
+        };
+    };
+    explore_preview_api_library_discovery_explore_preview_get: {
+        parameters: {
+            query: {
+                artist: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

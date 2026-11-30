@@ -27,6 +27,7 @@ from app.metadata_providers import deezer
 from app.metadata_providers.result import recording_failures
 from app.models import (
     CollectionPreference,
+    DiscoveryState,
     MediaItem,
     MediaKind,
     User,
@@ -222,6 +223,19 @@ def explore_previews(stored: list[dict], *, user_id: int | None = None) -> tuple
         with _warming_lock:
             _warming_names.update(missing)
     return results, queued
+
+
+def explore_preview_url(db: Session, user: User, artist: str) -> str | None:
+    """A freshly signed Deezer preview URL for one of the user's stored
+    Explore artists (None for any other name, or without a preview).
+    Deezer's preview URLs expire minutes after they are handed out, so the
+    player asks for one at play time instead of using the listed URL."""
+    state = db.get(DiscoveryState, user.id)
+    wanted = fold_name(artist)
+    names = _stored_names(state.explore_results_json) if state else []
+    if not wanted or wanted not in {fold_name(name) for name in names}:
+        return None
+    return deezer.fresh_preview_url(artist)
 
 
 _warming_lock = threading.Lock()
