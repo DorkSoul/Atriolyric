@@ -60,7 +60,7 @@ atriolyric/<version> (+https://github.com/DorkSoul/atriolyric)
 
 `<version>` comes from the built frontend's `version.json`, or `0.0.0+dev` without a build. Set `ATRIOLYRIC_USER_AGENT` to replace it, for example to add your own contact address.
 
-Requests that send it: MusicBrainz (`metadata_providers/musicbrainz.py:75`), Cover Art Archive (`coverart.py:34`), ListenBrainz reads, token checks and scrobbles (`listenbrainz.py:90-94`), Deezer (`deezer.py:40`), lrclib (`lyrics.py:105`, `lyrics.py:121`), Wikipedia, Wikidata and Wikimedia Commons (`wikipedia.py:35`), art downloads (`art.py:190`) and radio streams (`radio.py:197`).
+Requests that send it: MusicBrainz (`metadata_providers/musicbrainz.py:87`), Cover Art Archive (`coverart.py:34`), ListenBrainz reads, token checks and scrobbles (`listenbrainz.py:90-94`), Deezer (`deezer.py:40`), lrclib (`lyrics.py:105`, `lyrics.py:121`), Wikipedia, Wikidata and Wikimedia Commons (`wikipedia.py:35`), art downloads (`art.py:190`) and radio streams (`radio.py:197`).
 
 Source: `version.py:13-14`, `version.py:35-36`; `config.py:11` (prefix `ATRIOLYRIC_`), `config.py:56`, `config.py:93-97`.
 
@@ -78,7 +78,7 @@ Source: `version.py:13-14`, `version.py:35-36`; `config.py:11` (prefix `ATRIOLYR
 - Artist top tracks and the artist info dialog: when a library artist has no MBID yet, a name search finds one (`metadata_info.resolve_artist_mbid`) and saves it on the artist. Mixes never do this; they ask ListenBrainz only by an MBID already stored.
 - Scheduled: on each 600-second tick the server queues a re-browse of wanted artists whose catalogue is older than `WANTED_REFRESH` = 7 days, and a backfill of missing want list data. Both wait for user-triggered jobs on the provider queue (see "How the limits work").
 
-**How often.** At most one request per second across the process (`Throttle(min_interval=1.0)`). A 429 or 503 pauses all MusicBrainz calls for the `Retry-After` time, or 10 seconds without one. Timeouts: 10 s for recording search and ISRC lookup, 15 s for name searches, 20 s for lookups and browse pages. Browsing an artist's release groups fetches pages of 100, at most 30 pages. A want list search makes three requests (artists, release groups, recordings).
+**How often.** At most one request per second across the process (`Throttle(min_interval=1.0)`). A 429 or 503 pauses all MusicBrainz calls for the `Retry-After` time, or 10 seconds without one. Under load MusicBrainz declines a share of every client's requests with 503 and `Retry-After: 1`, so a 429 or 503 asking for at most 5 seconds is retried after that wait: up to 5 tries in all for background tasks, 2 for page requests (`BUSY_TRIES_BULK`, `BUSY_TRIES_INTERACTIVE`). Only the last failed try counts as a failure. Timeouts: 10 s for recording search and ISRC lookup, 15 s for name searches, 20 s for lookups and browse pages. Browsing an artist's release groups fetches pages of 100, at most 30 pages. A want list search makes three requests (artists, release groups, recordings).
 
 **What is kept.**
 
@@ -89,7 +89,7 @@ Source: `version.py:13-14`, `version.py:35-36`; `config.py:11` (prefix `ATRIOLYR
 
 **Terms.** [Rate limiting](https://musicbrainz.org/doc/MusicBrainz_API/Rate_Limiting). The provider asks for about 1 request per second on average per IP address, and a User-Agent with the application name, version and contact details.
 
-Source: `metadata_providers/musicbrainz.py:16-17`, `:75-76`, `:87-90`, `:152`, `:168`, `:185`, `:207`, `:209`, `:216`, `:236`, `:246`, `:256`, `:277`, `:297`, `:305`; `result.py:40`; `metadata_info.py:40-52`, `:117-144`; `listenbrainz_data.py:50-79`; `catalog.py:33-35`, `:38-60`; `want_metadata.py:186-197`; `want_list.py:70`, `:699-715`; `enrichment.py:194-195`; `library_tasks.py:278`, `:344`, `:596-631`, `:719-740`; `main.py:272`, `:396-410`; `models.py:302-307`.
+Source: `metadata_providers/musicbrainz.py:16-17`, `:24-33`, `:86-87`, `:96-108`, `:174`, `:190`, `:207`, `:229`, `:231`, `:238`, `:258`, `:268`, `:278`, `:299`, `:319`, `:327`; `result.py:40`; `metadata_info.py:40-52`, `:117-144`; `listenbrainz_data.py:50-79`; `catalog.py:33-35`, `:38-60`; `want_metadata.py:186-197`; `want_list.py:70`, `:699-715`; `enrichment.py:194-195`; `library_tasks.py:278`, `:344`, `:596-631`, `:719-740`; `main.py:272`, `:396-410`; `models.py:302-307`.
 
 ## Cover Art Archive
 

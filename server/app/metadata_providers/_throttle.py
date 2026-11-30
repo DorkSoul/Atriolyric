@@ -10,6 +10,11 @@ _bulk = contextvars.ContextVar("provider_bulk", default=False)
 INTERACTIVE_MAX_WAIT = 15.0
 
 
+def in_bulk() -> bool:
+    """True inside bulk(): the caller is background work."""
+    return _bulk.get()
+
+
 @contextlib.contextmanager
 def bulk():
     """Mark provider calls made inside as background work: they yield to

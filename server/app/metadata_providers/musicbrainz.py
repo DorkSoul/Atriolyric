@@ -4,7 +4,7 @@ from dataclasses import dataclass
 import httpx
 
 from app.config import settings
-from app.metadata_providers._throttle import Throttle
+from app.metadata_providers._throttle import Throttle, in_bulk
 from app.metadata_providers.result import (
     DEFAULT_RATE_LIMIT_PAUSE,
     note_failure,
@@ -22,6 +22,15 @@ _throttle = Throttle(min_interval=1.0)  # MusicBrainz's documented rate limit
 _client = httpx.Client(follow_redirects=True)
 _logger = logging.getLogger(__name__)
 _MAX_ERROR_BODY_LENGTH = 500
+# Under load MusicBrainz declines a share of all requests with 503 and
+# "Retry-After: 1" (x-ratelimit-zone: global), however slowly one client
+# asks; the same request usually succeeds a try or two later. A 429/503
+# asking for at most BUSY_RETRY_MAX_WAIT seconds is retried after that wait,
+# up to this many tries in all (fewer for a page request, which must not
+# wait long). A longer Retry-After ends the attempt as a failure.
+BUSY_TRIES_BULK = 5
+BUSY_TRIES_INTERACTIVE = 2
+BUSY_RETRY_MAX_WAIT = 5.0
 
 
 @dataclass(frozen=True)
@@ -66,55 +75,68 @@ def _request_json(
     params: dict[str, str],
     timeout: float,
 ) -> LookupResult:
-    if not _throttle.wait():
-        _logger.warning("MusicBrainz is backed up, not queueing path=%s", path)
-        return _failure("MusicBrainz is busy - try again shortly")
-    try:
-        resp = _client.get(
-            f"{BASE_URL}{path}",
-            params=params,
-            headers={"User-Agent": settings.user_agent},
-            timeout=timeout,
-        )
-        resp.raise_for_status()
-        data = resp.json()
-    except httpx.HTTPStatusError as exc:
-        if exc.response.status_code == 404:
-            return LookupResult()
-        detail = " ".join(exc.response.text.split())[:_MAX_ERROR_BODY_LENGTH]
-        error = f"MusicBrainz HTTP {exc.response.status_code}"
-        if detail:
-            error = f"{error}: {detail}"
-        if exc.response.status_code in (429, 503):
-            # MusicBrainz answers 503 when a client goes over its rate; wait
-            # as long as it asks before the next request from anyone here.
-            _throttle.pause(retry_after_seconds(exc.response) or DEFAULT_RATE_LIMIT_PAUSE)
-        _logger.warning(
-            "MusicBrainz request failed: status=%s path=%s detail=%s",
-            exc.response.status_code,
-            exc.request.url.path,
-            detail or "<empty response body>",
-        )
-        return _failure(error)
-    except Exception as exc:  # noqa: BLE001 - retain a retryable failure reason
-        _logger.warning(
-            "MusicBrainz request failed: path=%s error=%s",
-            path,
-            type(exc).__name__,
-        )
-        return _failure(f"MusicBrainz request failed: {type(exc).__name__}")
+    tries = BUSY_TRIES_BULK if in_bulk() else BUSY_TRIES_INTERACTIVE
+    for attempt in range(1, tries + 1):
+        if not _throttle.wait():
+            _logger.warning("MusicBrainz is backed up, not queueing path=%s", path)
+            return _failure("MusicBrainz is busy - try again shortly")
+        try:
+            resp = _client.get(
+                f"{BASE_URL}{path}",
+                params=params,
+                headers={"User-Agent": settings.user_agent},
+                timeout=timeout,
+            )
+            resp.raise_for_status()
+            data = resp.json()
+        except httpx.HTTPStatusError as exc:
+            status = exc.response.status_code
+            if status == 404:
+                return LookupResult()
+            if status in (429, 503):
+                # MusicBrainz answers 503 when a client, or everyone at
+                # once, goes over its rate; wait as long as it asks before
+                # the next request from anyone here.
+                wait = retry_after_seconds(exc.response)
+                _throttle.pause(wait if wait is not None else DEFAULT_RATE_LIMIT_PAUSE)
+                if wait is not None and wait <= BUSY_RETRY_MAX_WAIT and attempt < tries:
+                    _logger.info(
+                        "MusicBrainz busy (HTTP %s), retrying in %.0f s: path=%s try=%d",
+                        status, wait, exc.request.url.path, attempt,
+                    )
+                    continue
+            detail = " ".join(exc.response.text.split())[:_MAX_ERROR_BODY_LENGTH]
+            error = f"MusicBrainz HTTP {status}"
+            if detail:
+                error = f"{error}: {detail}"
+            _logger.warning(
+                "MusicBrainz request failed: status=%s path=%s tries=%d detail=%s",
+                status,
+                exc.request.url.path,
+                attempt,
+                detail or "<empty response body>",
+            )
+            return _failure(error)
+        except Exception as exc:  # noqa: BLE001 - retain a retryable failure reason
+            _logger.warning(
+                "MusicBrainz request failed: path=%s error=%s",
+                path,
+                type(exc).__name__,
+            )
+            return _failure(f"MusicBrainz request failed: {type(exc).__name__}")
 
-    if not isinstance(data, dict):
-        _logger.warning("MusicBrainz returned an invalid response: path=%s", path)
-        return _failure("MusicBrainz returned an invalid response")
-    if data.get("error"):
-        # MusicBrainz sometimes answers 200 with an error body (e.g. "server
-        # is busy") rather than a non-2xx status.
-        _logger.warning(
-            "MusicBrainz response error: path=%s detail=%s", path, data["error"]
-        )
-        return _failure(f"MusicBrainz: {data['error']}")
-    return LookupResult(value=data)
+        if not isinstance(data, dict):
+            _logger.warning("MusicBrainz returned an invalid response: path=%s", path)
+            return _failure("MusicBrainz returned an invalid response")
+        if data.get("error"):
+            # MusicBrainz sometimes answers 200 with an error body (e.g. "server
+            # is busy") rather than a non-2xx status.
+            _logger.warning(
+                "MusicBrainz response error: path=%s detail=%s", path, data["error"]
+            )
+            return _failure(f"MusicBrainz: {data['error']}")
+        return LookupResult(value=data)
+    raise AssertionError("unreachable: the last try always returns")  # pragma: no cover
 
 
 def _recording_summary(recording: dict | None) -> dict | None:

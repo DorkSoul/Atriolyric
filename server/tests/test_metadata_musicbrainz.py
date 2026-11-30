@@ -204,3 +204,76 @@ def test_a_merged_artist_redirect_is_followed(monkeypatch):
     monkeypatch.setattr(musicbrainz._throttle, "wait", lambda: True)
     result = musicbrainz.lookup_artist(old)
     assert result.error is None and result.value == {"id": new, "name": "Merged Band"}
+
+
+def _busy(retry_after: str | None = "1") -> httpx.Response:
+    request = httpx.Request("GET", "https://musicbrainz.org/ws/2/recording")
+    headers = {"Retry-After": retry_after} if retry_after is not None else {}
+    return httpx.Response(503, headers=headers, request=request, text="busy")
+
+
+def _ok() -> httpx.Response:
+    request = httpx.Request("GET", "https://musicbrainz.org/ws/2/recording")
+    return httpx.Response(200, json={"recordings": []}, request=request)
+
+
+@pytest.fixture
+def no_waiting(monkeypatch):
+    """Retries wait on the throttle; record the pauses instead of sleeping."""
+    pauses: list[float] = []
+    throttle = Mock(wait=Mock(return_value=True), pause=Mock(side_effect=pauses.append))
+    monkeypatch.setattr(musicbrainz, "_throttle", throttle)
+    return pauses
+
+
+def test_a_busy_answer_is_retried_in_a_background_task(no_waiting):
+    from app.metadata_providers._throttle import bulk
+    from app.metadata_providers.result import recording_failures
+
+    with (
+        patch("app.metadata_providers.musicbrainz._client.get", side_effect=[_busy(), _busy(), _ok()]) as get,
+        bulk(),
+        recording_failures() as failures,
+    ):
+        result = musicbrainz._request_json("/recording", {}, 10)
+
+    assert result == musicbrainz.LookupResult(value={"recordings": []})
+    assert get.call_count == 3
+    assert no_waiting == [1.0, 1.0]  # waited as long as MusicBrainz asked
+    assert failures == []  # retried busy answers are not failures
+
+
+def test_busy_retries_stop_after_the_last_try(no_waiting):
+    from app.metadata_providers._throttle import bulk
+
+    with (
+        patch("app.metadata_providers.musicbrainz._client.get", return_value=_busy()) as get,
+        bulk(),
+    ):
+        result = musicbrainz._request_json("/recording", {}, 10)
+
+    assert result.error == "MusicBrainz HTTP 503: busy"
+    assert get.call_count == musicbrainz.BUSY_TRIES_BULK
+
+
+def test_a_page_request_retries_a_busy_answer_only_once(no_waiting):
+    with patch("app.metadata_providers.musicbrainz._client.get", return_value=_busy()) as get:
+        result = musicbrainz._request_json("/recording", {}, 10)
+
+    assert result.error is not None
+    assert get.call_count == musicbrainz.BUSY_TRIES_INTERACTIVE
+
+
+@pytest.mark.parametrize("retry_after", [None, "30"])
+def test_a_long_or_missing_retry_after_is_not_retried(no_waiting, retry_after):
+    from app.metadata_providers._throttle import bulk
+
+    with (
+        patch("app.metadata_providers.musicbrainz._client.get", return_value=_busy(retry_after)) as get,
+        bulk(),
+    ):
+        result = musicbrainz._request_json("/recording", {}, 10)
+
+    assert result.error is not None
+    assert get.call_count == 1
+    assert no_waiting == [30.0 if retry_after else musicbrainz.DEFAULT_RATE_LIMIT_PAUSE]
