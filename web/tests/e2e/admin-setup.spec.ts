@@ -103,7 +103,7 @@ test('the button that owns a running task says Stop (and Stopping…), the other
   await expect(root.getByRole('button', { name: 'Scan', exact: true })).toBeDisabled()
   await expect(root.locator('.admin-task-progress')).toContainText('Setup for new entries')
   await root.getByRole('button', { name: 'Stop', exact: true }).click()
-  expect(mock.calls.some((c) => c.method === 'POST' && c.path === '/api/admin/roots/1/tasks/905/stop')).toBe(true)
+  await expect.poll(() => mock.calls.some((c) => c.method === 'POST' && c.path === '/api/admin/roots/1/tasks/905/stop')).toBe(true)
 })
 
 test('Full setup scan confirms first', async ({ page }) => {
