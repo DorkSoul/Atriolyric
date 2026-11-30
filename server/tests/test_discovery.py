@@ -2089,7 +2089,10 @@ def test_discovery_cache_survives_evictions_from_many_threads(monkeypatch):
     assert errors == []
     assert len(eligibility._overlap_cache) <= 4
     assert eligibility._key_locks == {}  # no per-key lock is left behind
+    # A thread may bump the version after the last store; the next store
+    # drops what went stale.
     version = library_cache.library_version()
+    eligibility._cached(("hammer", version, "last"), lambda: {})
     assert all(key[1] == version for key in eligibility._overlap_cache)
 
 
