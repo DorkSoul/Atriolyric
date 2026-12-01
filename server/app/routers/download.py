@@ -73,7 +73,7 @@ def safe_component(value: str | None, fallback: str) -> str:
     """One path segment: no separators, control characters, or dot-only names."""
     cleaned = _UNSAFE.sub("_", value or "").strip().strip(".").strip()
     cleaned = cleaned[:_MAX_COMPONENT].strip()
-    return cleaned or fallback
+    return cleaned if cleaned.strip(".") else fallback
 
 
 @dataclass(frozen=True)
