@@ -6,6 +6,7 @@ from unittest.mock import Mock, patch
 
 import pytest
 from fastapi import HTTPException
+from sqlalchemy.orm import Session
 
 from app.metadata_providers.musicbrainz import LookupResult
 from app.models import (
@@ -22,6 +23,7 @@ from app.models import (
     UserIntegration,
     utcnow,
 )
+from app.routers.admin import stop_task
 from app.security import hash_password
 from tests.conftest import login_as, wait_until
 
@@ -641,6 +643,27 @@ def test_stop_task_marks_running_task_as_stopping(client, db_session):
     response = client.post(f"/api/admin/roots/{root.id}/tasks/{no_event_task.id}/stop")
     assert response.status_code == 200
     assert response.json()["status"] == "stopping"
+
+
+def test_a_stop_after_the_task_finished_leaves_it_finished(db_session):
+    root = LibraryRoot(path="/fake", display_name="Finished task")
+    task = LibraryTask(library_root=root, kind="enrich", status="running")
+    db_session.add_all([root, task])
+    db_session.commit()
+    assert task.status == "running"
+
+    with Session(db_session.get_bind()) as other:
+        finished = other.get_one(LibraryTask, task.id)
+        finished.status = "completed"
+        other.commit()
+
+    with patch("app.routers.admin.request_stop") as request_stop:
+        response = stop_task(root.id, task.id, db_session)
+
+    assert response.status == "completed"
+    with Session(db_session.get_bind()) as other:
+        assert other.get_one(LibraryTask, task.id).status == "completed"
+    request_stop.assert_not_called()
 
 
 def test_stop_task_rejects_unknown_or_mismatched_task(client, db_session):
