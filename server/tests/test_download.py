@@ -37,6 +37,9 @@ def library(db_session, library_dir):
 def test_safe_component_strips_dangerous_characters():
     assert download.safe_component("a/b\\c:d\x00e", "x") == "a_b_c_d_e"
     assert download.safe_component("..", "fallback") == "fallback"
+    assert download.safe_component(". .. .", "fallback") == "fallback"
+    assert download.safe_component(". . .", "fallback") == "fallback"
+    assert download.safe_component("...And Justice", "fallback") == "And Justice"
     assert download.safe_component("  ", "fallback") == "fallback"
     assert download.safe_component(None, "fallback") == "fallback"
     assert len(download.safe_component("x" * 500, "f")) == 100
