@@ -1,11 +1,11 @@
 import logging
 from datetime import date
 from pathlib import Path
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal, cast
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query
 from fastapi.responses import Response
-from sqlalchemy import delete, select
+from sqlalchemy import CursorResult, delete, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, undefer
 
@@ -495,12 +495,18 @@ def stop_task(
     task = db.get(LibraryTask, task_id)
     if task is None or task.library_root_id != root_id:
         raise HTTPException(404, "Library task not found")
-    if task.status == "running":
-        task.status = "stopping"
-        task.updated_at = utcnow()
-        db.commit()
+    result = db.execute(
+        update(LibraryTask)
+        .where(LibraryTask.id == task.id, LibraryTask.status == "running")
+        .values({"status": "stopping", "updated_at": utcnow()}),
+        execution_options={"synchronize_session": False},
+    )
+    stopped = cast("CursorResult[Any]", result).rowcount == 1
+    db.commit()
+    if stopped:
         log_action("task.stop_requested", task=task.id, root=root_id, kind=task.kind)
         request_stop(task.id)
+    db.refresh(task)
     return _task_out(task)
 
 
