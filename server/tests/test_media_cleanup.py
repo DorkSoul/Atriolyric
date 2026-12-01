@@ -35,6 +35,7 @@ def _cache_files(media_item_id: int) -> list:
         settings.art_thumb_dir / f"{media_item_id}.jpg",
         settings.art_dir / f"{media_item_id}.png",
         settings.transcode_dir / f"{media_item_id}_128k.mp3",
+        settings.rendition_dir / f"{media_item_id}_720.mp4",
     ]
     for path in paths:
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -47,7 +48,11 @@ def test_cache_files_go_only_after_the_delete_commits(db_session, tmp_path, monk
     gone, kept = _items(db_session, 2)
     gone_files, kept_files = _cache_files(gone), _cache_files(kept)
     # Names that only look alike are not this row's files.
-    lookalikes = [settings.art_dir / f"{gone}0.png", settings.transcode_dir / f"0{gone}_x.mp3"]
+    lookalikes = [
+        settings.art_dir / f"{gone}0.png",
+        settings.transcode_dir / f"0{gone}_x.mp3",
+        settings.rendition_dir / f"0{gone}_720.mp4",
+    ]
     for path in lookalikes:
         path.write_bytes(b"x")
 
@@ -100,7 +105,7 @@ def test_a_batch_delete_lists_each_cache_folder_once(db_session, tmp_path, monke
     with patch("app.cleanup.os.listdir", side_effect=real_listdir) as listdir:
         delete_media_records(db_session, ids)
         db_session.commit()
-    assert listdir.call_count == 2  # art and transcodes
+    assert listdir.call_count == 3  # art, transcodes and renditions
     assert not any(path.exists() for path in files)
 
 
@@ -148,8 +153,8 @@ def test_a_scan_lists_the_cache_folders_once_and_removes_missing_rows_in_batches
     with patch("app.cleanup.os.listdir", side_effect=real_listdir) as listdir:
         scan_library_root(db_session, root, mode="full")
         scan_library_root(db_session, root, mode="full")
-    # One listing of the two cache folders per scan, not per file.
-    assert listdir.call_count == 4
+    # List art, transcodes and renditions once per scan.
+    assert listdir.call_count == 6
 
     for n in range(3):
         (library_dir / f"t{n}.wav").unlink()

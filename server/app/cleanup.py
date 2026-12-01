@@ -59,14 +59,15 @@ LISTEN_EVENTS_MAX_PER_USER = 50_000
 
 
 def listed_media_cache_files() -> dict[int, list[Path]]:
-    """Downloaded art "<id>.<ext>" and transcodes "<id>_<variant>"
-    by media row id, listing each cache directory once. Globbing per id
+    """Group downloaded art, transcodes, and renditions by media row ID.
+    List each cache directory once. Globbing per id
     would list the directory once per id, which is quadratic for a big
     delete or a full rescan."""
     found: dict[int, list[Path]] = {}
     for directory, separator in (
         (settings.art_dir, "."),
         (settings.transcode_dir, "_"),
+        (settings.rendition_dir, "_"),
     ):
         try:
             names = os.listdir(directory)
@@ -83,7 +84,8 @@ def listed_media_cache_files() -> dict[int, list[Path]]:
 def delete_media_cache(
     media_item_ids: int | Iterable[int], listed: dict[int, list[Path]] | None = None
 ) -> None:
-    """Idempotently remove every derived file keyed by these media row ids.
+    """Idempotently remove thumbnails, art, transcodes and renditions keyed by
+    these media row ids.
     A caller removing ids one at a time (a scan) passes one
     listed_media_cache_files() for all of them; the entries it removes are
     taken out of it."""
