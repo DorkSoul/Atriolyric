@@ -10,11 +10,14 @@
 }
 
 .modal-panel {
-  /* Centred by the browser's own dialog rules (fixed, inset 0, margin auto). */
+  /* Centred by the browser's own dialog rules (fixed, margin auto), between
+     the system bars in the Android app (top and bottom insets). */
+  top: var(--safe-top);
+  bottom: var(--safe-bottom);
   width: calc(100% - 2rem);
   max-width: 28rem;
-  max-height: 88vh;
-  max-height: 88dvh;
+  max-height: calc(var(--usable-vh) * 0.88);
+  max-height: calc(var(--usable-dvh) * 0.88);
   overflow-y: auto;
   overflow-x: hidden;
   overscroll-behavior: contain;
@@ -92,8 +95,8 @@
   .modal-panel {
     width: calc(100% - 24px);
     max-width: calc(100% - 24px);
-    max-height: calc(100vh - 24px);
-    max-height: calc(100dvh - 24px);
+    max-height: calc(var(--usable-vh) - 24px);
+    max-height: calc(var(--usable-dvh) - 24px);
     padding: 1rem;
   }
 }

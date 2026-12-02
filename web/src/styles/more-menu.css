@@ -86,8 +86,8 @@
 .track-menu-panel {
   min-width: min(17.5rem, calc(100vw - 24px));
   max-width: min(22rem, calc(100vw - 24px));
-  max-height: min(32rem, calc(100vh - 24px));
-  max-height: min(32rem, calc(100dvh - 24px));
+  max-height: min(32rem, calc(var(--usable-vh) - 24px));
+  max-height: min(32rem, calc(var(--usable-dvh) - 24px));
 }
 
 .settings-menu-panel,
@@ -185,15 +185,15 @@
     position: fixed;
     left: 50% !important;
     right: auto;
-    top: 50% !important;
+    top: calc(50% + (var(--safe-top) - var(--safe-bottom)) / 2) !important;
     bottom: auto;
     transform: translate(-50%, -50%);
     /* 90vw keeps at least 12px (16px at 320 wide) on each side. */
     width: min(90vw, 26rem);
     min-width: 0;
     max-width: none;
-    max-height: calc(100vh - 24px);
-    max-height: calc(100dvh - 24px);
+    max-height: calc(var(--usable-vh) - 24px);
+    max-height: calc(var(--usable-dvh) - 24px);
     margin: 0;
     overflow-y: auto;
     overscroll-behavior: contain;

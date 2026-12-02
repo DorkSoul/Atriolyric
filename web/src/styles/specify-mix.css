@@ -8,14 +8,14 @@
 
 .modal-panel.specify-mix-dialog {
   max-width: 37.5rem;
-  max-height: min(88vh, 40rem);
-  max-height: min(88dvh, 40rem);
+  max-height: min(calc(var(--usable-vh) * 0.88), 40rem);
+  max-height: min(calc(var(--usable-dvh) * 0.88), 40rem);
 }
 
 @media (max-width: 639px) {
   .modal-panel.specify-mix-dialog {
-    max-height: calc(100vh - 24px);
-    max-height: calc(100dvh - 24px);
+    max-height: calc(var(--usable-vh) - 24px);
+    max-height: calc(var(--usable-dvh) - 24px);
   }
 }
 

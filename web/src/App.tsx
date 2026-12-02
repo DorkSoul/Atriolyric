@@ -195,6 +195,8 @@ interface PageEntryState {
   /** The address of the entry before this one, when the app pushed it. */
   prev?: string
   playlistBackLabel?: string
+  /** Home with search text, pushed over plain Home: Back clears the search. */
+  homeSearch?: boolean
 }
 
 /** The current entry's state, if it is a page's (not a dialog's or Now
@@ -438,10 +440,26 @@ function AppInner() {
     options?: { forceTop?: boolean; playlistBackLabel?: string; replace?: boolean; replaceEntry?: boolean },
   ) {
     if (options?.replace) {
-      // Same screen, new URL (Home's search text): no history entry, and
-      // the scroll position stays where it is.
+      // Same screen, new URL (Home's search text), and the scroll position
+      // stays where it is. The first text pushes one entry over plain Home,
+      // so Back clears the search instead of leaving the page; clearing the
+      // text takes that entry off again. Further typing replaces it.
+      const onSearchEntry = window.history.state?.homeSearch === true
+      if (next.tab === 'home' && !next.homeQuery && onSearchEntry) {
+        // Focus stays in the search box the text was cleared from.
+        skipFocusRef.current = true
+        window.history.back()
+        return
+      }
       keepScrollRef.current = true
       skipFocusRef.current = true
+      if (next.tab === 'home' && next.homeQuery && !onSearchEntry) {
+        scrollPositionsRef.current.set(navToHash(navRef.current), mainScrollRef.current?.scrollTop ?? 0)
+        setNav(next)
+        const state: PageEntryState = { prev: window.location.hash, homeSearch: true }
+        window.history.pushState(state, '', navToHash(next))
+        return
+      }
       setNav(next)
       window.history.replaceState(window.history.state, '', navToHash(next))
       return
@@ -715,6 +733,13 @@ function AppInner() {
       // its entry, so Back and its own Back button land there.
       window.history.replaceState(null, '', navToHash(nav))
       window.history.pushState({ nowPlaying: true }, '', NOW_PLAYING_HASH)
+    } else if (nav.tab === 'home' && nav.homeQuery && window.history.state?.homeSearch !== true) {
+      // A refresh or link onto a Home search: put plain Home under it, so
+      // Back clears the search rather than leaving the app.
+      const home = navToHash({ tab: 'home' })
+      window.history.replaceState(null, '', home)
+      const state: PageEntryState = { prev: home, homeSearch: true }
+      window.history.pushState(state, '', navToHash(nav))
     } else if (!window.location.hash || window.location.hash.startsWith('#/recent-added')) {
       // No address yet, or a Recently added address (part of Library info):
       // replace it, so Back does not return to a page that redirects again.

@@ -985,7 +985,8 @@ test.describe('Home search', () => {
       expect(call.startsWith('/api/library/search?q=')).toBe(true)
       expect('beyonce'.startsWith(call.slice('/api/library/search?q='.length))).toBe(true)
     }
-    expect(await page.evaluate(() => window.history.length)).toBe(historyLength)
+    // One entry for the whole search, however many keystrokes.
+    expect(await page.evaluate(() => window.history.length)).toBe(historyLength + 1)
 
     await page.getByRole('region', { name: 'Albums' }).locator('.rail-card').first().click()
     await expect(page).toHaveURL(/#\/albums\/Beyonc%C3%A9\/Beyonc%C3%A9$/)
@@ -1003,6 +1004,26 @@ test.describe('Home search', () => {
     await expect(page.getByText('Recently played', { exact: true })).toBeVisible()
     await expect(page).toHaveURL(/#\/home$/)
     expect(mock.calls.slice(callsBeforeClear).filter((call) => call.path === '/api/library/search')).toEqual([])
+  })
+
+  test('Back clears the search and shows Home, also after a refresh onto a search', async ({ page }) => {
+    await openHome(page)
+    const box = page.getByRole('searchbox', { name: 'Search your library' })
+    await box.pressSequentially('beyonce')
+    await expect(page.getByRole('region', { name: 'Songs' })).toBeVisible()
+
+    await page.goBack()
+    await expect(page).toHaveURL(/#\/home$/)
+    await expect(box).toHaveValue('')
+    await expect(page.getByText('Recently played', { exact: true })).toBeVisible()
+
+    await page.goto('/#/home/beyonce')
+    await page.reload()
+    await expect(box).toHaveValue('beyonce')
+    await page.goBack()
+    await expect(page).toHaveURL(/#\/home$/)
+    await expect(box).toHaveValue('')
+    await expect(page.getByText('Recently played', { exact: true })).toBeVisible()
   })
 
   test('View full search opens the matching tab with the search applied as a removable chip', async ({ page }) => {

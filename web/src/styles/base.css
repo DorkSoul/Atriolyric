@@ -12,6 +12,11 @@
   --safe-top: env(safe-area-inset-top, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
 }
+/* The screen height between the system bars, for sizing dialogs. */
+:root {
+  --usable-vh: calc(100vh - var(--safe-top) - var(--safe-bottom));
+  --usable-dvh: calc(100dvh - var(--safe-top) - var(--safe-bottom));
+}
 
 /* Design tokens: a navy-and-blue dark palette and a light one.
    PALETTE_SURFACES in settings.ts and the dark copy on .nowplaying-overlay
