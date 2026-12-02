@@ -33,6 +33,8 @@ The signed APK is built on a workstation, because the signing key lives there an
 | A push to `master` | `edge`, `sha-<commit>` |
 | A published GitHub release `vX.Y.Z` | `X.Y.Z`, `X.Y`, `latest`, with the release's `atriolyric.apk` inside |
 
+A published release also gets `atriolyric-X.Y.Z.tar.gz` and its `.sha256` attached by the same workflow: the server code, the built web app and the release's APK. The Proxmox script ([proxmox/](../proxmox/)) installs from it, so a release without the tarball leaves Proxmox installs on the previous version.
+
 `.github/workflows/tests.yml` runs the backend, web, mocked browser (Chromium) and real two-device suites on pull requests into `master` only. Nothing runs the tests on a push, so run them locally before a release.
 
 ### What a deployed stack pulls

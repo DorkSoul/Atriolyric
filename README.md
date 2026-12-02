@@ -105,9 +105,10 @@ On a phone, the same app with a bottom bar and a mini player:
 
 You need a computer that stays on (a NAS, a home server or a spare PC) with
 [Docker](https://docs.docker.com/get-docker/) installed. On a Synology,
-QNAP, Unraid or TrueNAS box, Docker comes from the system's app store, and
-the steps below work in its "Compose" or "Project" screen (or Portainer's
-"Stacks").
+QNAP or Unraid box, Docker comes from the system's app store, and the steps
+below work in its "Compose" or "Project" screen (or Portainer's "Stacks").
+TrueNAS and Proxmox have their own steps in
+[TrueNAS and Proxmox](#truenas-and-proxmox).
 
 **1. Create the compose file.** Make a folder for Atriolyric and save this as
 `compose.yaml` inside it (the same file is in this repository as
@@ -182,6 +183,99 @@ screen, or on Android get the app; see the next section.
 Everything else that can be changed is listed in
 [docs/configuration.md](docs/configuration.md). None of it is needed for a
 normal install.
+
+### TrueNAS and Proxmox
+
+<details>
+<summary><b>TrueNAS</b> (Community Edition 24.10 or newer): install as a custom app</summary>
+
+<br>
+
+1. **Turn on Apps** if you haven't: **Apps → Configuration → Choose Pool**.
+2. **Make a dataset for Atriolyric's data**, for example `tank/apps/atriolyric`
+   (**Datasets → Add Dataset**, preset **Apps**). Your music can stay in the
+   dataset it is in already.
+3. **Install it:** **Apps → Discover Apps → ⋮ → Install via YAML**, name it
+   `atriolyric` and paste this, changing the two paths on the left to your
+   datasets:
+
+   ```yaml
+   services:
+     atriolyric:
+       image: ghcr.io/dorksoul/atriolyric:latest
+       restart: unless-stopped
+       ports:
+         - "8030:8000"
+       environment:
+         PUID: "568"
+         PGID: "568"
+       volumes:
+         - /mnt/tank/apps/atriolyric:/data
+         - /mnt/tank/media:/media/music
+   ```
+
+   `568` is TrueNAS's own `apps` user, which can read datasets made with the
+   Apps preset. Without these two lines the app starts but cannot read your
+   music. If your music belongs to your own user (an SMB share, for example),
+   use that user's ids instead (**Credentials → Users**), or give the `apps`
+   user read access to the dataset.
+4. **Create your account:** open `http://<truenas address>:8030`. The setup
+   code is in the app's log: **Apps → Installed → atriolyric → Workloads →**
+   the log icon next to the container.
+5. **Add your music:** **Admin → Libraries → Add root**, `/media/music`, then
+   **Scan**.
+
+**Updating:** when a new release is out, TrueNAS shows an update for the app
+under **Apps → Installed**. Your account and library stay in the data dataset.
+
+</details>
+
+<details>
+<summary><b>Proxmox VE</b>: one command creates an LXC container with Atriolyric in it</summary>
+
+<br>
+
+This installs Atriolyric directly in a Debian container, without Docker, from
+the latest [release](https://github.com/DorkSoul/atriolyric/releases). It uses
+the engine of the [Proxmox VE Helper-Scripts](https://community-scripts.org/)
+project; the Atriolyric script itself lives in this repository
+([proxmox/](proxmox/)).
+
+1. **Run this in the Proxmox host's shell** (**your node → Shell**) and accept
+   the defaults, or pick **Advanced** to change them:
+
+   ```bash
+   bash -c "$(curl -fsSL https://raw.githubusercontent.com/DorkSoul/atriolyric/master/proxmox/ct/atriolyric.sh)"
+   ```
+
+   The container gets 2 CPU cores, 2 GB of RAM and an 8 GB disk, and the
+   script ends by showing its address. Atriolyric listens on port **8000**.
+2. **Give the container your music.** Mount the folder from the host, using
+   the container ID the script showed (here `101`):
+
+   ```bash
+   pct set 101 -mp0 /path/to/your/music,mp=/media/music
+   pct reboot 101
+   ```
+
+   The container is unprivileged, so the files must be readable by everyone
+   on the host (the usual `644` files and `755` folders are).
+3. **Create your account:** open `http://<container address>:8000`. Get the
+   setup code with:
+
+   ```bash
+   pct exec 101 -- journalctl -u atriolyric | grep "setup code"
+   ```
+
+4. **Add your music:** **Admin → Libraries → Add root**, `/media/music`, then
+   **Scan**.
+
+**Updating:** open the container's console and run `update`. The database
+and caches are in `/opt/atriolyric_data` and are kept. Settings from
+[docs/configuration.md](docs/configuration.md) go in `/opt/atriolyric.env`
+(then `systemctl restart atriolyric`).
+
+</details>
 
 ## Phones: web app or Android app
 
@@ -387,6 +481,7 @@ web/src/             React app: components/, player/, native/ (Android bridge)
 web/tests/           Playwright suites: e2e/ (mocked), real/ (two devices)
 mobile/              Android app (Capacitor + Kotlin)
 docker/              Container entrypoint
+proxmox/             Proxmox VE install script (LXC, no Docker)
 docs/                Configuration, operations, mixes, providers, releasing
 scripts/local-gate.sh  Runs the whole test gate locally
 ```
