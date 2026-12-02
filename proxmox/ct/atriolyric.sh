@@ -31,6 +31,9 @@ function update_script() {
 
   if [[ ! -d /opt/atriolyric ]]; then
     msg_error "No ${APP} Installation Found!"
+    # The engine takes this path on any system without pveversion, so a first
+    # install run inside a container or VM ends here, not on the create path.
+    msg_custom "ℹ️" "${YW}" "To install ${APP}, run this script in the Proxmox host's shell (your node → Shell), not inside a container or VM"
     exit
   fi
 
