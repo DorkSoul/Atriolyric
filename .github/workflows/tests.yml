@@ -140,6 +140,10 @@ jobs:
           cache: npm
           cache-dependency-path: web/package-lock.json
 
+      # The suite's setup makes a test video with ffmpeg.
+      - name: Install ffmpeg
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
+
       - name: Backend dependencies
         working-directory: server
         run: uv sync --frozen
