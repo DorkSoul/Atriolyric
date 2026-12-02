@@ -250,6 +250,8 @@ project; the Atriolyric script itself lives in this repository
 
    The container gets 2 CPU cores, 2 GB of RAM and an 8 GB disk, and the
    script ends by showing its address. Atriolyric listens on port **8000**.
+   The first time you run any Helper-Scripts script on a host, it asks whether
+   to send anonymous install diagnostics to that project; either answer works.
 2. **Give the container your music.** Mount the folder from the host, using
    the container ID the script showed (here `101`):
 
@@ -266,6 +268,8 @@ project; the Atriolyric script itself lives in this repository
    ```bash
    pct exec 101 -- journalctl -u atriolyric | grep "setup code"
    ```
+
+   Each start prints a new code, so use the last one.
 
 4. **Add your music:** **Admin → Libraries → Add root**, `/media/music`, then
    **Scan**.
