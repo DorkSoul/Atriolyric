@@ -59,10 +59,33 @@ function update_script() {
 }
 
 start
+# The engine's GPU menu lists every GPU on the host; Atriolyric encodes video
+# with VAAPI only, so an NVIDIA card does nothing for it.
+if [[ "${var_gpu:-no}" == "yes" ]] && compgen -G "/dev/nvidia[0-9]*" >/dev/null; then
+  msg_custom "ℹ️" "${YW}" "GPU: ${APP} uses Intel or AMD graphics for video (VAAPI). NVIDIA is not used, so if asked, pick INTEL or AMD"
+fi
 build_container
 description
+
+# The server logs a one-time setup code at start; show it here so nobody has
+# to dig through the log. A new code is issued on every restart until the
+# admin account exists.
+SETUP_CODE=""
+for _ in $(seq 1 30); do
+  SETUP_CODE=$(pct exec "$CTID" -- journalctl -u atriolyric --no-pager -o cat 2>/dev/null |
+    grep -o 'admin account: [A-Za-z0-9_-]*' | tail -n 1 | sed 's/^admin account: //') || true
+  [[ -n "$SETUP_CODE" ]] && break
+  sleep 2
+done
 
 msg_ok "Completed Successfully!\n"
 echo -e "${CREATING}${GN}${APP} setup has been successfully initialized!${CL}"
 echo -e "${INFO}${YW}Access it using the following URL:${CL}"
 echo -e "${GATEWAY}${BGN}http://${IP}:8000${CL}"
+if [[ -n "$SETUP_CODE" ]]; then
+  echo -e "${INFO}${YW}Setup code for the admin account:${CL} ${BGN}${SETUP_CODE}${CL}"
+  echo -e "${INFO}${YW}A restart makes a new code. Get the current one with:${CL}"
+else
+  echo -e "${INFO}${YW}Get the setup code for the admin account with:${CL}"
+fi
+echo -e "${TAB}pct exec ${CTID} -- sh -c 'journalctl -u atriolyric --no-pager | grep \"setup code\" | tail -1'"
