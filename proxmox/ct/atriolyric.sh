@@ -31,8 +31,6 @@ function update_script() {
 
   if [[ ! -d /opt/atriolyric ]]; then
     msg_error "No ${APP} Installation Found!"
-    # The engine takes this path on any system without pveversion, so a first
-    # install run inside a container or VM ends here, not on the create path.
     msg_custom "ℹ️" "${YW}" "To install ${APP}, run this script in the Proxmox host's shell (your node → Shell), not inside a container or VM"
     exit
   fi
@@ -59,17 +57,14 @@ function update_script() {
 }
 
 start
-# The engine's GPU menu lists every GPU on the host; Atriolyric encodes video
-# with VAAPI only, so an NVIDIA card does nothing for it.
+# Tells NVIDIA hosts to pick Intel or AMD in the GPU menu.
 if [[ "${var_gpu:-no}" == "yes" ]] && compgen -G "/dev/nvidia[0-9]*" >/dev/null; then
   msg_custom "ℹ️" "${YW}" "GPU: ${APP} uses Intel or AMD graphics for video (VAAPI). NVIDIA is not used, so if asked, pick INTEL or AMD"
 fi
 build_container
 description
 
-# The server logs a one-time setup code at start; show it here so nobody has
-# to dig through the log. A new code is issued on every restart until the
-# admin account exists.
+# Reads the setup code from the service log, waiting up to 60 s.
 SETUP_CODE=""
 for _ in $(seq 1 30); do
   SETUP_CODE=$(pct exec "$CTID" -- journalctl -u atriolyric --no-pager -o cat 2>/dev/null |
