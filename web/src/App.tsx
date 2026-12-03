@@ -23,7 +23,13 @@ import { SetupPage } from './components/SetupPage'
 import { SETTINGS_SECTIONS } from './settingsSections'
 import { ArtScrollRootProvider } from './artScrollRoot'
 import { ViewActiveContext } from './viewActive'
-import { HeaderActionsPortalProvider, HeaderControlsPortalProvider, TopBarTitlePortalProvider } from './headerControlsPortal'
+import {
+  type CameFromBack,
+  CameFromBackProvider,
+  HeaderActionsPortalProvider,
+  HeaderControlsPortalProvider,
+  TopBarTitlePortalProvider,
+} from './headerControlsPortal'
 import { Sidebar } from './components/Sidebar'
 import { TopBar } from './components/TopBar'
 import { PHONE_BAR_TABS, PhoneTabBar } from './components/PhoneTabBar'
@@ -211,6 +217,36 @@ function pageEntryState(): PageEntryState {
   }
 }
 
+/** A page inside a tab (an album, an artist, a playlist, a video folder, a
+ * Want list artist or album), which shows a back link instead of a title. */
+function isDetailNav(n: NavState): boolean {
+  return (
+    (n.tab === 'albums' && n.browseAlbum != null) ||
+    (n.tab === 'artists' && n.browseArtist != null) ||
+    (n.tab === 'playlists' && n.playlistId != null) ||
+    (n.tab === 'videos' && Boolean(n.browseVideoFolder)) ||
+    (n.tab === 'want-list' && n.want != null && n.want.page !== 'home')
+  )
+}
+
+/** The name a back link gives a page: the album, artist, playlist or folder
+ * open on it, or else its tab. */
+function placeLabel(n: NavState, playlists: Playlist[]): string {
+  if ((n.tab === 'albums' || n.tab === 'artists') && n.browseAlbum) return n.browseAlbum.album
+  if (n.tab === 'artists' && n.browseArtist) return n.browseArtist
+  if (n.tab === 'playlists' && n.playlistId != null) {
+    return playlists.find((p) => p.id === n.playlistId)?.name ?? 'Playlist'
+  }
+  if (n.tab === 'videos' && n.browseVideoFolder) return n.browseVideoFolder.split('/').pop() || 'Videos'
+  if (n.tab === 'files' && n.filesPath) return n.filesPath.split('/').pop() || 'Files'
+  if (n.tab === 'want-list' && n.want) {
+    if (n.want.page === 'artist') return n.want.name
+    if (n.want.page === 'catalog') return n.want.name ?? 'Artist'
+    if (n.want.page === 'album') return 'Album'
+  }
+  return TAB_LABELS[n.tab]
+}
+
 function AppInner() {
   const { user, logout } = useAuth()
   const alert = useAlert()
@@ -237,6 +273,9 @@ function AppInner() {
   const [playlistBackLabel, setPlaylistBackLabel] = useState(
     () => window.history.state?.playlistBackLabel ?? 'Playlists',
   )
+  // The current page entry's `prev` (see navigate), kept as state because a
+  // dialog's entry over the page hides it from window.history.state.
+  const [entryPrev, setEntryPrev] = useState(() => pageEntryState().prev)
   const settingsMenuToggleRef = useRef<HTMLButtonElement>(null)
   const settingsMenuId = useId()
   // Mount point the active Albums/Artists view portals its sort/view-mode
@@ -489,6 +528,7 @@ function AppInner() {
           : window.location.hash,
     }
     if (options?.playlistBackLabel) state.playlistBackLabel = options.playlistBackLabel
+    setEntryPrev(state.prev)
     window.history[fromNowPlaying || options?.replaceEntry ? 'replaceState' : 'pushState'](state, '', navToHash(next))
   }
 
@@ -754,6 +794,8 @@ function AppInner() {
       )
       forceTopRef.current = false
       setPlaylistBackLabel(window.history.state?.playlistBackLabel ?? 'Playlists')
+      // Forward onto a dialog's entry keeps the page's own `prev`.
+      if (window.history.state?.modalEntry == null) setEntryPrev(pageEntryState().prev)
       const next = hashToNav(window.location.hash)
       setNav(next)
       if (window.location.hash.startsWith('#/recent-added')) {
@@ -824,12 +866,14 @@ function AppInner() {
         : TAB_LABELS[tab]
   // A page inside a tab (an album, an artist, a playlist, a video folder, a
   // Want list artist or album) shows a back link where the title would be.
-  const isDetailPage =
-    (tab === 'albums' && nav.browseAlbum != null) ||
-    (tab === 'artists' && nav.browseArtist != null) ||
-    (tab === 'playlists' && nav.playlistId != null) ||
-    (tab === 'videos' && Boolean(nav.browseVideoFolder)) ||
-    (tab === 'want-list' && nav.want != null && nav.want.page !== 'home')
+  const isDetailPage = isDetailNav(nav)
+  // Its back link returns to the page it was reached from. When that was its
+  // own tab's list (Albums for an album), the view's link already does that.
+  const cameFromNav = entryPrev != null ? hashToNav(entryPrev) : null
+  const cameFromBack: CameFromBack | null =
+    isDetailPage && cameFromNav && (cameFromNav.tab !== tab || isDetailNav(cameFromNav))
+      ? { label: placeLabel(cameFromNav, playlists), onBack: () => window.history.back() }
+      : null
   // On a view change focus moves to the page title (the top bar's h1), or on a
   // detail page to its heading (the album or artist name), so a keyboard or
   // screen-reader user is not left on a control that has gone, and hears where
@@ -1086,6 +1130,7 @@ function AppInner() {
   return (
     <HeaderControlsPortalProvider value={headerControlsNode}>
     <TopBarTitlePortalProvider value={topBarTitleNode}>
+    <CameFromBackProvider value={cameFromBack}>
     <HeaderActionsPortalProvider value={headerActionsNode}>
     <ArtScrollRootProvider value={mainScrollRef}>
     <div className="app-shell">
@@ -1212,6 +1257,7 @@ function AppInner() {
     </div>
     </ArtScrollRootProvider>
     </HeaderActionsPortalProvider>
+    </CameFromBackProvider>
     </TopBarTitlePortalProvider>
     </HeaderControlsPortalProvider>
   )

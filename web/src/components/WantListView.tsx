@@ -427,7 +427,7 @@ function SearchResults({
         rows={results.albums}
         render={(album) => (
           <li key={album.release_group_mbid} className="want-result">
-            <CatalogCover mbid={album.release_group_mbid} className="art-xs" />
+            <CatalogCover mbid={album.release_group_mbid} libraryMediaItemId={album.owned_album?.art_media_item_id} className="art-xs" />
             <button
               type="button"
               className="want-result-main"
@@ -1009,7 +1009,7 @@ function CatalogAlbumPage({
     <div className="want-list catalog-page">
       <BrowseDetailHeader backLabel={backLabel} onBack={back} title={`${album.title} · ${album.artist}`} />
       <div className="collection-detail-info catalog-album-info">
-        <CatalogCover mbid={album.mbid} className="collection-detail-art" />
+        <CatalogCover mbid={album.mbid} libraryMediaItemId={album.owned_album?.art_media_item_id} className="collection-detail-art" />
         <div className="collection-detail-copy">
           <span className="collection-detail-eyebrow">{album.section || 'Album'}</span>
           <h2>{album.title}</h2>

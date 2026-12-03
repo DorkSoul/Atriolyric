@@ -245,7 +245,7 @@ def _owned_index(db: Session, user: User, artist: Artist | None) -> dict:
         return index
     accessible = accessible_root_ids(db, user)
     rows = db.execute(
-        select(MediaItem.title, MediaItem.album, Album.release_group_mbid, Album.owner, Album.title, TrackArtist.role)
+        select(MediaItem.id, MediaItem.title, Album.release_group_mbid, Album.owner, Album.title, TrackArtist.role)
         .join(TrackArtist, TrackArtist.media_item_id == MediaItem.id)
         .outerjoin(Album, Album.id == MediaItem.album_id)
         .where(
@@ -254,10 +254,14 @@ def _owned_index(db: Session, user: User, artist: Artist | None) -> dict:
             MediaItem.kind == MediaKind.track,
         )
     ).all()
-    for title, _album, group_mbid, owner, album_title, role in rows:
+    # One ref per album, so its art track (the lowest id, a stable pick) is
+    # the same whichever key finds it.
+    refs: dict[tuple[str | None, str], dict] = {}
+    for media_id, title, group_mbid, owner, album_title, role in rows:
         index["song_titles"].add(normalize_title(title))
         if album_title and role == "album_artist":
-            ref = {"artist": owner, "album": album_title}
+            ref = refs.setdefault((owner, album_title), {"artist": owner, "album": album_title, "art_media_item_id": media_id})
+            ref["art_media_item_id"] = min(ref["art_media_item_id"], media_id)
             if group_mbid:
                 index["groups"][group_mbid] = ref
             index["album_titles"][normalize_title(album_title)] = ref

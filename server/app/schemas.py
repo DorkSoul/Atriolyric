@@ -1137,6 +1137,8 @@ class WantedArtistDetailOut(OutModel):
 class OwnedAlbumOut(OutModel):
     artist: str | None
     album: str | None
+    # A track of the owned album, whose art the catalog shows for it.
+    art_media_item_id: int | None = None
 
 
 class WantSearchArtistOut(OutModel):

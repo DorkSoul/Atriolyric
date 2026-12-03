@@ -8,16 +8,28 @@ import { wantApi, type CatalogAlbum, type CatalogReleaseGroup, type WantInput } 
 import './wantList.css'
 import { CheckIcon, DiscIcon, MicIcon } from './Icons'
 import { PlusIcon } from './BrowseIcons'
+import { Art } from './Art'
 
 export function CatalogCover({
   mbid,
   kind = 'album',
   className = 'art-tile',
+  libraryMediaItemId,
 }: {
   mbid: string
   kind?: 'artist' | 'album'
   className?: string
+  /** A track of the user's own copy of this album: its art is already on the
+   * server, so it shows at once instead of waiting on a remote fetch. */
+  libraryMediaItemId?: number | null
 }) {
+  if (libraryMediaItemId != null) {
+    return <Art mediaItemId={libraryMediaItemId} className={className} fallback={<DiscIcon aria-hidden="true" />} />
+  }
+  return <RemoteCatalogCover mbid={mbid} kind={kind} className={className} />
+}
+
+function RemoteCatalogCover({ mbid, kind, className }: { mbid: string; kind: 'artist' | 'album'; className: string }) {
   const [failed, setFailed] = useState(false)
   const [attempt, setAttempt] = useState(0)
   // The server answers 204 (an error here) while it fetches the art in the
@@ -137,7 +149,7 @@ export function CatalogTile({
   return (
     <div className={`more-card-wrap catalog-tile${group.status === 'owned' ? '' : ' is-missing'}`}>
       <button type="button" className="browse-card browse-card-album" onClick={onOpen}>
-        <CatalogCover mbid={group.mbid} />
+        <CatalogCover mbid={group.mbid} libraryMediaItemId={group.owned_album?.art_media_item_id} />
         <div className="browse-title">{group.title}</div>
         <div className="browse-subtitle">{[year(group.first_release_date), status].filter(Boolean).join(' · ')}</div>
       </button>

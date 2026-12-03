@@ -65,15 +65,27 @@ export function TopBarTitlePortal({ children }: { children: ReactNode }) {
   return createPortal(children, node)
 }
 
+/** The page the open detail page was reached from, when that is somewhere
+ * other than its own parent list (an album opened from Home): its back link
+ * returns there instead of up to the parent. App.tsx provides it. */
+export interface CameFromBack {
+  label: string
+  onBack: () => void
+}
+const CameFromBackContext = createContext<CameFromBack | null>(null)
+export const CameFromBackProvider = CameFromBackContext
+
 /** A detail page's way back ("← Albums"), shown at the left of the top bar
- * where the page title would be. The view keeps deciding what Back does. */
+ * where the page title would be. The view decides what Back does, unless the
+ * page was reached from elsewhere: then it goes back there. */
 export function TopBarBack({ label, onBack, children }: { label: string; onBack: () => void; children?: ReactNode }) {
+  const cameFrom = useContext(CameFromBackContext)
   return (
     <TopBarTitlePortal>
       <div className="browse-detail-header">
-        <button type="button" className="browse-back" onClick={onBack}>
+        <button type="button" className="browse-back" onClick={cameFrom?.onBack ?? onBack}>
           <ArrowLeftIcon aria-hidden="true" />
-          <span>{label}</span>
+          <span>{cameFrom?.label ?? label}</span>
         </button>
         {children}
       </div>

@@ -111,6 +111,14 @@ def test_the_app_policy_forbids_inline_scripts_and_framing():
     assert directives["base-uri"] == ["'self'"]
 
 
+def test_the_app_policy_lets_cover_art_archive_thumbnails_through_their_redirects():
+    # coverartarchive.org -> archive.org/download/... -> <mirror>.archive.org:
+    # a *.archive.org wildcard alone does not match the bare middle hop.
+    img_src = {part.split()[0]: part.split()[1:] for part in APP_CSP.split("; ")}["img-src"]
+    for host in ("coverartarchive.org", "archive.org", "*.archive.org"):
+        assert host in img_src
+
+
 def test_hsts_only_when_cookies_are_secure(raw_client, monkeypatch):
     assert "strict-transport-security" not in raw_client.get("/api/health").headers
     monkeypatch.setattr(settings, "cookie_secure", "true")

@@ -3993,6 +3993,8 @@ export interface components {
         OwnedAlbumOut: {
             /** Album */
             album: string | null;
+            /** Art Media Item Id */
+            art_media_item_id: number | null;
             /** Artist */
             artist: string | null;
         };

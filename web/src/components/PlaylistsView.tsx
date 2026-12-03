@@ -1,5 +1,5 @@
 import { Suspense, useActionState, useEffect, useRef, useState } from 'react'
-import { api } from '../api'
+import { ApiError, api } from '../api'
 import { TopBarBack } from '../headerControlsPortal'
 import { errorMessage } from '../errorMessage'
 import { KEPT_TAB_STALE_MS, useAsync } from '../useAsync'
@@ -105,6 +105,12 @@ export function PlaylistsView({
   const confirmedRef = useRef<MediaItem[] | null>(null)
   const epochRef = useRef(0)
   const [savedCopies, setSavedCopies] = useState<Record<number, number>>({})
+  /** The copy saved from this mix, while it still exists: one deleted on the
+   * Playlists tab (or anywhere else) no longer counts. */
+  const savedCopyOf = (sourceId: number): number | undefined => {
+    const copyId = savedCopies[sourceId]
+    return copyId != null && playlists.some((p) => p.id === copyId) ? copyId : undefined
+  }
   const currentTrackId = useCurrentTrackId()
   const queueContextCount = usePlayerSelector((player) => player.queueContextCount)
   const isPlaying = usePlayerSelector((player) => player.isPlaying)
@@ -193,11 +199,14 @@ export function PlaylistsView({
   async function saveAsPlaylist() {
     if (!openPlaylist || saving) return
     const sourceId = openPlaylist.id
-    const copyId = savedCopies[sourceId]
+    const copyId = savedCopyOf(sourceId)
     setSaving(true)
     try {
       if (copyId != null) {
-        await api.deletePlaylist(copyId)
+        // Already gone (deleted elsewhere since the list was loaded): removed all the same.
+        await api.deletePlaylist(copyId).catch((e: unknown) => {
+          if (!(e instanceof ApiError && e.status === 404)) throw e
+        })
         setSavedCopies(({ [sourceId]: _removed, ...rest }) => rest)
         onChanged()
         showToast('Removed from playlists', 'success')
@@ -274,7 +283,7 @@ export function PlaylistsView({
   if (detailPlaylist && detail) {
     const editing = editingId === detail.id
     const isAutoManaged = !!detailPlaylist.auto_kind && detailPlaylist.auto_kind !== 'favorites'
-    const isSaved = savedCopies[detail.id] != null
+    const isSaved = savedCopyOf(detail.id) != null
     const reordering = reorderingId === detail.id
     const playSource: PlaySource = {
       kind: 'playlist',

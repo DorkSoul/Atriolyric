@@ -35,7 +35,8 @@ API_CSP = "default-src 'none'; sandbox"
 # * img-src: blob:/data: for in-memory art and inlined assets; the remote
 #   hosts are the images the browser loads directly - the art picker's
 #   Cover Art Archive thumbnails (coverartarchive.org, which redirects to
-#   *.archive.org), Wikimedia Commons artist photos (upload. and
+#   archive.org and then to a *.archive.org mirror; the wildcard does not
+#   cover the bare domain, so both are listed), Wikimedia Commons artist photos (upload. and
 #   thumb.wikimedia.org) and
 #   Explore's Deezer covers (*.dzcdn.net, shown live, never stored).
 #   Every other image is fetched by the server and served same-origin.
@@ -50,7 +51,7 @@ APP_CSP = "; ".join(
         "default-src 'self'",
         "script-src 'self'",
         "style-src 'self' 'unsafe-inline'",
-        "img-src 'self' data: blob: coverartarchive.org *.archive.org upload.wikimedia.org thumb.wikimedia.org *.dzcdn.net",
+        "img-src 'self' data: blob: coverartarchive.org archive.org *.archive.org upload.wikimedia.org thumb.wikimedia.org *.dzcdn.net",
         "media-src 'self' blob: *.dzcdn.net",
         "connect-src 'self'",
         "worker-src 'self' blob:",

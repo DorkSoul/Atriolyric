@@ -102,6 +102,17 @@ def test_catalog_marks_owned_partial_missing_and_singles_by_song(client, db_sess
     assert (body["tracklists_known"], body["tracklists_total"]) == (1, 4)
 
 
+def test_an_owned_album_carries_a_library_track_for_its_cover(client, db_session):
+    # The tile shows the library's own art at once rather than a remote fetch.
+    _library(db_session)
+    body = client.get("/api/catalog/artist", params={"mbid": ARTIST}).json()
+    debut = next(g for g in body["release_groups"] if g["title"] == "Debut")
+    first_track = min(item.id for item in db_session.query(MediaItem).filter_by(album="Debut"))
+    assert debut["owned_album"] == {"artist": "The Band", "album": "Debut", "art_media_item_id": first_track}
+    missing = next(g for g in body["release_groups"] if g["title"] == "Live Somewhere")
+    assert missing["owned_album"] is None
+
+
 def test_catalog_by_library_name_resolves_the_mbid(client, db_session):
     _library(db_session)
     body = client.get("/api/catalog/artist", params={"name": "The Band"}).json()

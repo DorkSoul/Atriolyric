@@ -279,6 +279,57 @@ test.describe('in-app back links go up without growing the history', () => {
   })
 })
 
+test.describe('a detail page reached from another page goes back there', () => {
+  const backLink = (page: Page) => page.locator('.browse-back')
+  const recentCard = (page: Page, label: string) =>
+    page.locator('.play-source-card').filter({ hasText: label }).first()
+
+  test('an album from Home\'s Recently played: "← Home" returns to Home, not Albums', async ({ page }) => {
+    await installApiMock(page)
+    await page.goto('/#/songs')
+    await page.getByRole('button', { name: 'Home', exact: true }).click()
+    await recentCard(page, 'A Night at the Opera').click()
+    await expect.poll(() => hash(page)).toBe('#/albums/Queen/A%20Night%20at%20the%20Opera')
+    await expect(backLink(page)).toHaveText('Home')
+    await backLink(page).click()
+    await expect.poll(() => hash(page)).toBe('#/home')
+    await expect(page.locator('.home-view')).toBeVisible()
+    // It was the browser's Back: the album is not left in the history behind Home.
+    await page.goBack()
+    await expect.poll(() => hash(page)).toBe('#/songs')
+  })
+
+  test('an artist from Home, then an album from another tab\'s page: each link names where it returns to', async ({ page }) => {
+    await installApiMock(page)
+    await page.goto('/#/home')
+    await recentCard(page, 'Queen').click()
+    await expect.poll(() => hash(page)).toBe('#/artists/Queen')
+    await expect(backLink(page)).toHaveText('Home')
+    await page.goto('/#/home')
+    await recentCard(page, 'A Night at the Opera').click()
+    await page.locator('.collection-detail-info').getByRole('link', { name: 'Queen', exact: true }).click()
+    await expect.poll(() => hash(page)).toBe('#/artists/Queen')
+    await expect(backLink(page)).toHaveText('A Night at the Opera')
+    await backLink(page).click()
+    await expect.poll(() => hash(page)).toBe('#/albums/Queen/A%20Night%20at%20the%20Opera')
+    await expect(backLink(page)).toHaveText('Home')
+    await backLink(page).click()
+    await expect.poll(() => hash(page)).toBe('#/home')
+  })
+
+  test('a playlist from Home\'s Recently played keeps "← Home" over a reload', async ({ page }) => {
+    await installApiMock(page)
+    await page.goto('/#/home')
+    await recentCard(page, 'Workout').click()
+    await expect.poll(() => hash(page)).toBe('#/playlists/2')
+    await page.reload()
+    await expect(page.getByRole('heading', { name: 'Workout', level: 2 })).toBeVisible()
+    await expect(backLink(page)).toHaveText('Home')
+    await backLink(page).click()
+    await expect.poll(() => hash(page)).toBe('#/home')
+  })
+})
+
 test.describe('album addresses keep the album\'s owner', () => {
   async function openWithAwkwardAlbums(page: Page) {
     const state = await installApiMock(page)

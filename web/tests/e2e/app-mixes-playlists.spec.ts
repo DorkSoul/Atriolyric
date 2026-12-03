@@ -249,9 +249,16 @@ test.describe('Atriolyric browser flows', () => {
     await expect(page.getByRole('button', { name: 'Remove saved playlist' })).toBeVisible()
     await page.getByRole('banner').getByRole('button', { name: 'Playlists', exact: true }).click()
     await expect(page.locator('.browse-card-playlist').filter({ hasText: 'Discovery' })).toHaveCount(2)
-    await page.locator('.browse-card-playlist').filter({ hasText: 'Discovery' }).last().getByRole('button', { name: 'Delete Discovery' }).click()
+    // The saved copy is listed with the permanent playlists, before the mixes.
+    await page.locator('.browse-card-playlist').filter({ hasText: 'Discovery' }).first().getByRole('button', { name: 'Delete Discovery' }).click()
     await answerDialog(page, 'accept')
     await expect(page.locator('.browse-card-playlist').filter({ hasText: 'Discovery' })).toHaveCount(1)
+    // The copy deleted from the list no longer shows as saved on the mix, and
+    // saving works again instead of failing on the gone copy.
+    await page.locator('.browse-card-main').filter({ hasText: 'Discovery' }).click()
+    await expect(page.getByRole('button', { name: 'Save as a playlist' })).toBeVisible()
+    await page.getByRole('button', { name: 'Save as a playlist' }).click()
+    await expect(page.getByRole('button', { name: 'Remove saved playlist' })).toBeVisible()
   })
 
   test('uses Home discovery and radio playback flows', async ({ page }) => {
