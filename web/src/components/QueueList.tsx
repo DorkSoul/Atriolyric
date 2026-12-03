@@ -2,8 +2,13 @@ import { memo, useEffect, useRef, type RefObject } from 'react'
 import { usePlayerActions } from '../PlayerContext'
 import { usePlayerSelector } from '../playerSelectors'
 import { useRenderProbe } from '../useRenderProbe'
-import type { MediaItem } from '../types'
+import type { MediaItem, PreferenceState } from '../types'
+import { api } from '../api'
+import { publishPreferenceChange } from '../favoritesBus'
+import { trackPreference } from '../preference'
+import { useToast } from '../ToastContext'
 import { Art } from './Art'
+import { PreferenceHeart } from './PreferenceHeart'
 import { useConfirm } from '../dialogs'
 import { CloseIcon, DragHandleIcon } from './Icons'
 import { LibraryLinks } from './LibraryLinks'
@@ -59,6 +64,7 @@ export const QueueList = memo(function QueueList({
   const { jumpToQueueIndex, removeFromQueue, reorderQueueItem, moveQueueItem } = usePlayerActions()
   useRenderProbe('queue')
   const confirm = useConfirm()
+  const { showToast } = useToast()
   const listRef = useRef<HTMLUListElement>(null)
   // A keyboard move is answered by the server's next queue snapshot;
   // this remembers which control to put focus back on (React may have moved or
@@ -68,6 +74,19 @@ export const QueueList = memo(function QueueList({
   const announcements = useRef(0)
   const previousCount = Math.max(0, currentIndex)
   const firstVisible = showPrevious ? 0 : previousCount
+
+  // The heart shows the next state itself while this is out. Once saved, the
+  // broadcast patches the queue (PlayerContext listens) and any list showing
+  // the same song.
+  async function setPreference(item: MediaItem, next: PreferenceState) {
+    try {
+      await api.setTrackPreference(item.id, next)
+    } catch (err) {
+      showToast(`Couldn't update "${item.title}".`, 'error')
+      throw err
+    }
+    publishPreferenceChange(item.id, next)
+  }
 
   function moveBy(queueItemId: number | undefined, index: number, direction: -1 | 1, control: 'handle') {
     if (queueItemId == null) return
@@ -186,6 +205,13 @@ export const QueueList = memo(function QueueList({
                     </span>
                   </div>
                   <div className="queue-row-actions">
+                    <PreferenceHeart
+                      state={trackPreference(item)}
+                      onChange={(next) => setPreference(item, next)}
+                      subject={item.title}
+                      className="queue-heart"
+                      activeClassName="favorite-active"
+                    />
                     <button
                       onClick={async () => {
                         if (queueItemId == null) return

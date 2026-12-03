@@ -106,6 +106,27 @@ test.describe('the side panel', () => {
     await expect(panel.getByRole('button', { name: 'Repeat all' })).toBeVisible()
   })
 
+  test('each queue row has a heart, and the same song shows it liked in Now Playing too', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await installApiMock(page)
+    await playSong(page)
+    const panel = sidePanel(page)
+    const rows = panel.locator('.queue-row')
+    await expect(rows).toHaveCount(3)
+    await expect(rows.getByRole('button', { name: /^(Not liked|Liked|Disliked): / })).toHaveCount(3)
+    const next = rows.nth(1)
+    const title = (await next.locator('.track-title').textContent())!
+    await next.getByRole('button', { name: `Not liked: ${title}. Press to like` }).click()
+    await expect(next.getByRole('button', { name: `Liked: ${title}. Press to dislike` })).toBeVisible()
+
+    await page.setViewportSize({ width: 1100, height: 900 })
+    await page.locator('.player-bar').getByRole('button', { name: 'Open now playing' }).click()
+    const overlay = page.locator(':is(.nowplaying-overlay, .nowplaying-page)')
+    await expect(
+      overlay.locator('.queue-row').filter({ hasText: title }).getByRole('button', { name: `Liked: ${title}. Press to dislike` }),
+    ).toBeVisible()
+  })
+
   test('a long queue title uses the width it has and is cut only when it really does not fit', async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 })
     const mock = await installApiMock(page)
@@ -121,11 +142,11 @@ test.describe('the side panel', () => {
       )
     // A title that fits in two lines is whole; only the third is cut.
     expect(await cut(panel)).toEqual([false, false, true])
-    // The title reaches the remove button (no spare room left unused beside it).
+    // The title reaches the row's buttons (no spare room left unused beside it).
     const row = panel.locator('.queue-row').nth(1)
     const info = (await row.locator('.queue-row-info').boundingBox())!
-    const remove = (await row.locator('.queue-row-actions button').boundingBox())!
-    expect(remove.x - (info.x + info.width)).toBeLessThanOrEqual(12)
+    const actions = (await row.locator('.queue-row-actions').boundingBox())!
+    expect(actions.x - (info.x + info.width)).toBeLessThanOrEqual(12)
     // The same rows in Now Playing's Up next column (narrower than the side
     // panel's 1200px, the page carries it), which is wider: same rule.
     await page.setViewportSize({ width: 1100, height: 900 })

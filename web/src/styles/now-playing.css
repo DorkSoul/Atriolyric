@@ -1137,6 +1137,21 @@
   cursor: default;
 }
 
+/* The queue row's heart: red while liked (hover included), faint when
+   disliked, like a track list's. Not dimmed while its change is out. */
+.queue-row-actions .queue-heart.favorite-active,
+.queue-row-actions .queue-heart.favorite-active:hover:not(:disabled) {
+  color: var(--danger);
+}
+
+.queue-row-actions .queue-heart.preference-disliked {
+  color: var(--text-faint);
+}
+
+.queue-row-actions .queue-heart:disabled {
+  opacity: 1;
+}
+
 /* Radio */
 
 .nowplaying-radio-actions {

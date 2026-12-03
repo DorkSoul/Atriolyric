@@ -85,14 +85,17 @@ test.describe('Atriolyric browser flows', () => {
     await expect(nowPlaying.getByRole('button', { name: 'Shuffle on' })).toBeVisible()
     await nowPlaying.getByRole('button', { name: 'Repeat off' }).click()
     await expect(nowPlaying.getByRole('button', { name: 'Repeat all' })).toBeVisible()
-    await nowPlaying.getByRole('button', { name: /^Not liked: .*Press to like$/ }).click()
-    await expect(nowPlaying.getByRole('button', { name: /^Liked: .*Press to dislike$/ })).toBeVisible()
-    await nowPlaying.getByRole('button', { name: /^Liked: .*Press to dislike$/ }).click()
-    await expect(nowPlaying.getByRole('button', { name: /^Disliked: .*Press to clear the dislike$/ })).toBeVisible()
+    // The song's own heart (each Up next row has one too, the playing song's among them).
+    const heart = nowPlaying.locator('.nowplaying-heart')
+    await expect(heart).toHaveAccessibleName(/^Not liked: .*Press to like$/)
+    await heart.click()
+    await expect(heart).toHaveAccessibleName(/^Liked: .*Press to dislike$/)
+    await heart.click()
+    await expect(heart).toHaveAccessibleName(/^Disliked: .*Press to clear the dislike$/)
     await expect(page.locator('.toast').filter({ hasText: 'Disliked – won’t appear in mixes' })).toBeVisible()
     await expect(nowPlaying).toContainText('Bohemian Rhapsody') // not skipped
-    await nowPlaying.getByRole('button', { name: /^Disliked: .*Press to clear the dislike$/ }).click()
-    await expect(nowPlaying.getByRole('button', { name: /^Not liked: .*Press to like$/ })).toBeVisible()
+    await heart.click()
+    await expect(heart).toHaveAccessibleName(/^Not liked: .*Press to like$/)
 
     // Up next is always in view beside the controls on a desktop.
     await expect(nowPlaying.getByRole('heading', { name: 'Up next' })).toBeVisible()
