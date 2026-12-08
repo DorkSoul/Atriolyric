@@ -717,6 +717,8 @@ export function HomeView({
   const [mixes, setMixes] = useState<MixPlaylist[]>([])
   const [mixesRegenerating, setMixesRegenerating] = useState(false)
   const [specifyMixOpen, setSpecifyMixOpen] = useState(false)
+  // The mix just made with Specify mix: scrolled into view once its card renders.
+  const [newMixId, setNewMixId] = useState<number | string | null>(null)
   const [refreshingDiscovery, setRefreshingDiscovery] = useState(false)
   const [discoveryResult, setDiscoveryResult] = useState<{
     seed_artists: string[]
@@ -1141,6 +1143,13 @@ export function HomeView({
   const visibleRecentlyPlayedSources = recentlyPlayedSources.slice(0, isDesktop ? 9 : 6)
   const visibleExploreResults = exploreResults.slice(0, MAX_HOME_ITEMS)
   const visibleMixes = cappedMixes(mixes, MAX_HOME_ITEMS)
+  useEffect(() => {
+    if (newMixId == null) return
+    const card = document.querySelector(`[data-mix-id="${CSS.escape(String(newMixId))}"]`)
+    if (!card) return
+    card.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'end' })
+    setNewMixId(null)
+  }, [newMixId, visibleMixes])
   const visibleFavoriteStations = favoriteStations.slice(0, MAX_HOME_ITEMS)
 
   function exploreEmptyMessage(): string {
@@ -1291,6 +1300,7 @@ export function HomeView({
                     {visibleMixes.map((mix) => (
                       <button
                         key={mix.playlist_id}
+                        data-mix-id={mix.playlist_id}
                         className="mix-card"
                         onClick={() => playMix(mix)}
                         title={`Open ${mix.name}`}
@@ -1464,6 +1474,7 @@ export function HomeView({
               // known to App before playMix can navigate to it.
               onCreated={async (list) => {
                 setMixes(list)
+                setNewMixId(list.find((mix) => mix.full_match_count != null)?.playlist_id ?? null)
                 await onPlaylistsChanged()
               }}
               onClose={() => setSpecifyMixOpen(false)}

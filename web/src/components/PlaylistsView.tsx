@@ -90,6 +90,15 @@ export function PlaylistsView({
   const [saving, setSaving] = useState(false)
   const [addingMore, setAddingMore] = useState(false)
   const [specifyMixOpen, setSpecifyMixOpen] = useState(false)
+  // The mix just made with Specify mix: scrolled into view once its card renders.
+  const [newMixId, setNewMixId] = useState<number | string | null>(null)
+  useEffect(() => {
+    if (newMixId == null) return
+    const card = document.querySelector(`[data-playlist-id="${CSS.escape(String(newMixId))}"]`)
+    if (!card) return
+    card.scrollIntoView({ behavior: 'smooth', block: 'center' })
+    setNewMixId(null)
+  }, [newMixId, playlists])
   // Keyed by id so opening another playlist never inherits an open form.
   const [editingId, setEditingId] = useState<number | null>(null)
   const [editName, setEditName] = useState('')
@@ -525,7 +534,7 @@ detailPlaylist.auto_kind && detailPlaylist.auto_kind !== 'favorites' ? 'Generate
     return (
       <div className="browse-grid">
         {list.map((pl) => (
-          <div key={pl.id} className="browse-card browse-card-playlist">
+          <div key={pl.id} data-playlist-id={pl.id} className="browse-card browse-card-playlist">
             <button
               className="browse-card-main"
               onClick={() => { if (!menu.consumeClick()) onOpenChange(pl.id) }}
@@ -661,7 +670,8 @@ detailPlaylist.auto_kind && detailPlaylist.auto_kind !== 'favorites' ? 'Generate
           // POST, so rather than keeping the fresh mix list here this just
           // refreshes App's playlist list - which is what makes the new mix
           // card show up in the Generated grid above.
-          onCreated={() => {
+          onCreated={(list) => {
+            setNewMixId(list.find((mix) => mix.full_match_count != null)?.playlist_id ?? null)
             onChanged()
             showToast('Added a temporary mix to Generated.', 'success')
           }}
