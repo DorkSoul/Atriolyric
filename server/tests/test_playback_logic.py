@@ -300,6 +300,25 @@ def test_next_and_prev_track_move_through_queue(db_session, user, tracks):
     assert state.media_item_id == tracks[0].id
 
 
+def test_prev_track_restarts_after_ten_seconds(db_session, user, tracks):
+    _set_queue(db_session, user, tracks, start_index=0)
+    playback.next_track(db_session, user)
+    state = playback.get_or_create_state(db_session, user)
+    here = state.media_item_id
+    state.position_seconds = 30.0
+    db_session.commit()
+    playback.prev_track(db_session, user)
+    state = playback.get_or_create_state(db_session, user)
+    assert state.media_item_id == here
+    assert state.position_seconds == 0.0
+
+    state.position_seconds = 4.0
+    db_session.commit()
+    playback.prev_track(db_session, user)
+    state = playback.get_or_create_state(db_session, user)
+    assert state.media_item_id != here
+
+
 def test_next_track_past_the_end_autoplays_with_repeat_off(db_session, user, tracks):
     # repeat is "off" by default - going past the last track shouldn't
     # just stop. No artist/genre data to match on here, but the library

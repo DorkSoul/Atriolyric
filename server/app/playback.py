@@ -1053,9 +1053,17 @@ def next_track(db: Session, user: User) -> None:
     db.commit()
 
 
+PREV_RESTART_AFTER_SECONDS = 10.0
+
+
 def prev_track(db: Session, user: User) -> None:
+    """Previous: past the first few seconds it restarts the current song,
+    otherwise it goes back to the one before."""
     state = get_or_create_state(db, user)
-    _apply_index(db, user, state, state.queue_index - 1)
+    if state.media_item_id is not None and state.position_seconds > PREV_RESTART_AFTER_SECONDS:
+        state.position_seconds = 0.0
+    else:
+        _apply_index(db, user, state, state.queue_index - 1)
     state.updated_at = utcnow()
     db.commit()
 
