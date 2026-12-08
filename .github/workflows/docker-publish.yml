@@ -77,6 +77,12 @@ jobs:
             type=semver,pattern={{major}}.{{minor}}
             type=raw,value=latest,enable=${{ github.event_name == 'release' }}
 
+      # The Dockerfile's apt layer is keyed on this day, so a cached layer is
+      # at most a day old and Debian's security fixes reach the image.
+      - name: Day stamp for the apt layer
+        id: day
+        run: echo "day=$(date -u +%F)" >> "$GITHUB_OUTPUT"
+
       # Built and loaded locally first, so the scan below sees exactly the
       # image that is then pushed (the push reuses this build's cache).
       - name: Build image
@@ -86,6 +92,7 @@ jobs:
           platforms: linux/amd64
           load: true
           tags: atriolyric:scan
+          build-args: APT_REFRESH=${{ steps.day.outputs.day }}
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
@@ -113,6 +120,7 @@ jobs:
           context: .
           platforms: linux/amd64
           push: true
+          build-args: APT_REFRESH=${{ steps.day.outputs.day }}
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha
