@@ -1154,6 +1154,7 @@ function AppInner() {
       />
 
       <div className="app-content">
+      {isNativeApp() && <OfflineNotice />}
       <ShellTopBar
         title={TAB_LABELS[tab]}
         count={topBarCount}
@@ -1300,7 +1301,6 @@ export default function App() {
         </SettingsProvider>
         <UpdatePrompt />
         {isNativeApp() && <AppUpdatePrompt />}
-        {isNativeApp() && <OfflineNotice />}
       </ConfirmProvider>
     </ToastProvider>
   )

@@ -150,18 +150,20 @@
   color: var(--text-faint);
 }
 
+/* A thin full-width band at the top of the page column: it pushes the page
+   down, and takes over the status bar's room from the top bar. */
 .offline-notice {
-  position: fixed;
-  top: calc(var(--safe-top) + 0.4rem);
-  left: 50%;
-  translate: -50% 0;
-  z-index: 300;
-  padding: 0.2rem 0.7rem;
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  background: var(--surface);
+  flex: none;
+  display: block;
+  padding: calc(var(--safe-top) + 0.15rem) 0.7rem 0.15rem;
+  background: var(--surface-2, var(--surface));
+  border-bottom: 1px solid var(--border);
   color: var(--text-dim);
-  font-size: 0.8rem;
-  white-space: nowrap;
-  pointer-events: none;
+  font-size: 0.75rem;
+  line-height: 1.2;
+  text-align: center;
+}
+
+.app-content:has(> .offline-notice) > .top-bar {
+  padding-top: 0;
 }
