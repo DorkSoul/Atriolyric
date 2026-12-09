@@ -25,6 +25,17 @@ songs do not differ in how they sound for this purpose. Distances are
 Euclidean in that weighted space; about 0 is "the same recording", typical
 pairs in one library sit around 3-6.
 
+Energy (`energy`): a single "how hard and dense does it sound" number for
+choosing mixes that do not jump between relaxed and hard songs. It is the
+unweighted robust z (the same centre and scale, clipped to ±Z_CLIP) of
+0.30 loudness + 0.30 onset strength + 0.15 centroid + 0.10 roll-off +
+0.10 tempo (pulse) strength - 0.15 dynamic range (a wide dynamic range
+means quiet, open music). The composite is then centred on its library
+median and divided by its library-wide robust spread (scaled MAD, else
+standard deviation, else 1), so 0 is a typical track and +-1 is one typical
+spread louder or quieter. The library-wide statistics are cached per
+snapshot, which a refresh replaces whole.
+
 Memory: two float32 matrices of n x FEATURE_COUNT (about 24 MB each at
 135,000 tracks) plus an id array and an id -> row dict.
 
@@ -63,6 +74,16 @@ Z_CLIP = 5.0
 # 2-opt is O(n^2) per pass: for longer lists the greedy path is kept as is.
 TWO_OPT_MAX_TRACKS = 200
 TWO_OPT_MAX_PASSES = 20
+
+# Weights of the energy composite (see the module docstring).
+ENERGY_WEIGHTS: dict[str, float] = {
+    "loudness_db": 0.30,
+    "onset_strength": 0.30,
+    "centroid_hz": 0.15,
+    "rolloff_hz": 0.10,
+    "tempo_strength": 0.10,
+    "dynamic_range_db": -0.15,
+}
 
 _features = cast(Table, AudioFeatures.__table__)
 _items = cast(Table, MediaItem.__table__)
@@ -380,6 +401,47 @@ def distance_matrix(
     matrix = np.sqrt(np.maximum(squared, 0.0)).astype(np.float32)
     np.fill_diagonal(matrix, 0.0)
     return known, matrix, unknown
+
+
+_energy_lock = threading.Lock()
+# One (snapshot, composite per row, median, spread) entry: snapshots are
+# immutable and replaced whole, so identity says whether it is still valid.
+_energy_cache: tuple[_Snapshot, np.ndarray, float, float] | None = None
+
+
+def _energy_composite(snapshot: _Snapshot) -> tuple[np.ndarray, float, float]:
+    global _energy_cache
+    with _energy_lock:
+        cached = _energy_cache
+        if cached is not None and cached[0] is snapshot:
+            return cached[1], cached[2], cached[3]
+        z = np.nan_to_num(np.clip((snapshot.transformed - snapshot.centre) / snapshot.scale, -Z_CLIP, Z_CLIP))
+        composite = np.zeros(len(z), dtype=np.float64)
+        for name, weight in ENERGY_WEIGHTS.items():
+            composite += weight * z[:, FEATURE_INDEX[name]]
+        if len(composite):
+            median = float(np.median(composite))
+            spread = float(np.median(np.abs(composite - median)) * 1.4826)
+            if spread <= 1e-6:
+                spread = float(np.std(composite))
+            if spread <= 1e-6:
+                spread = 1.0
+        else:
+            median, spread = 0.0, 1.0
+        _energy_cache = (snapshot, composite, median, spread)
+        return composite, median, spread
+
+
+def energy(db: Session, ids, index: AudioIndex | None = None) -> dict[int, float]:
+    """{media id: energy} for the `ids` that have a vector, in robust z units
+    of the library (0 typical, +1 one spread harder or denser)."""
+    snapshot = (index or audio_index).snapshot(db)
+    known, rows, _unknown = _rows(snapshot, ids)
+    if not rows:
+        return {}
+    composite, median, spread = _energy_composite(snapshot)
+    values = (composite[rows] - median) / spread
+    return {item_id: float(value) for item_id, value in zip(known, values, strict=True)}
 
 
 def path_length(order: list[int], distances: np.ndarray) -> float:

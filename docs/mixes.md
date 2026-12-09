@@ -130,6 +130,14 @@ Each label mix is the label's own tracks, drawn artist first, 3 per artist. Only
 
 Specify mix does the same from the labels you pick: tracks carrying all the includes come first, then those missing one, and so on, with none of the excludes. When fewer than the mix's tracks carry every include, the app says so as the mix is made ("Only 5 tracks match everything you chose, so the rest of the mix matches just some of it."); the create response carries that number as `full_match_count`.
 
+**Cohesion.** A broad label holds very different music: "rock" covers ballads and metal. So before the draw, label and Specify mixes are shaped around anchors:
+
+1. *Anchors.* One track is drawn from the pool, weighted by your taste like any pick (for Specify mix, from the tracks carrying every include). With audio analysis, up to two more by other artists join it if they sound near it (distance 2.0 or less) and are about as energetic (within 0.5). Anchors are not forced into the mix; they set its centre.
+2. *Sound and energy.* When at least 8 of the pool's tracks and 30% of it are analysed, and the pool holds at least twice the mix, analysed tracks farther than 3.0 from every anchor, or more than 0.75 from the anchors' energy (see "Audio analysis"), are left out. If that leaves fewer than 80 tracks or too few artists to keep 3 per artist, both limits grow by 35% and it is tried again, up to 4 times; after that nothing is left out. The kept tracks' weights go from 1.6 for the same sound down to 0.5 at the limit, times a bell curve of the energy gap. Unanalysed tracks are never left out and get the kept tracks' median factor. For Specify mix, tracks carrying every include are never left out when there are fewer than twice the mix of them.
+3. *Labels.* Each track's other genres and tags (not the mix's own) are compared with the anchors' by overlap, rarer labels counting more, and the weight is multiplied by 0.7 for no overlap up to 1.3 for full overlap. This works without any audio analysis. Mood tags count here even though they never get mixes of their own. For a pool over 6,000 tracks, labels are read for 6,000 of them (heavier ones likelier) and the rest stay at 1.
+
+The log has one line per mix: `Mix cohesion: label 'Rock' mode audio, anchors [...], max distance 3.00, energy band 0.75, pool 812 -> 240, chosen coverage 0.95, mean distance 2.41, energy std 0.38`. Mean distance and energy spread of the chosen tracks are the measure of how well a mix holds together.
+
 ## Cluster mixes
 
 Cluster mixes are built from your own listening and the library's labels, with no ListenBrainz.
@@ -192,11 +200,14 @@ Audio analysis is turned off (ATRIOLYRIC_AUDIO_ANALYSIS)
 
 1. *Candidates.* For Song Mix, autoplay, artist/album mixes and a cluster mix's "new to you" share, the 150 tracks nearest in sound to the seed (the nearest seed counts) become candidates beside the label-similar artists. Only those within distance 2.5 ("related"), at most one third of the mix, one per artist, closer ones likelier. They go through the same eligibility, dislikes, version and weight rules.
 2. *Scoring.* A candidate's weight is multiplied by 0.7 at distance 4.0 or more (about the median random pair) up to 1.3 for the same sound.
-3. *Ordering.* When 60% or more of a mix's tracks are analysed, the order also prefers the next track that sounds closest, at 1.5 shared labels per unit of distance, inside the artist and album spacing rules. A pair with a missing vector counts as the median distance, so labels place those tracks. This applies to every mix kind, Discovery and label mixes included.
+3. *Label and Specify mixes.* Sound and energy shape which tracks are drawn (see "Cohesion" under "Label mixes").
+4. *Ordering.* When 60% or more of a mix's tracks are analysed, the order also prefers the next track that sounds closest, at 1.5 shared labels per unit of distance, inside the artist and album spacing rules. A pair with a missing vector counts as the median distance, so labels place those tracks. This applies to every mix kind, Discovery and label mixes included.
+
+**Energy.** One number per analysed track for how hard and dense it sounds, used by mix cohesion: 0.30 loudness + 0.30 onset strength + 0.15 brightness (centroid) + 0.10 roll-off + 0.10 tempo strength - 0.15 dynamic range, each scaled against the library, then rescaled so 0 is a typical track of your library and 1 is one typical spread harder (or, below 0, softer).
 
 Distance is Euclidean in a weighted space: timbre counts most, then brightness and noisiness, rhythm, loudness and dynamics, and tonality least. The key has no weight (C major and A major songs do not differ in how they sound), and tempo is folded into one octave (70 to 140 BPM) so half-time and double-time estimates still match. Each value is scaled against the library's own median, so the scale adapts to your collection. About 0.1 to 0.6 is the same recording, 1 to 2.5 related, about 4 an average random pair, 5 to 6 very different.
 
-**Limits.** It hears timbre, rhythm, loudness and tonality in at most 90 seconds. It does not know lyrics, language, era or genre, and it can misjudge tempo. Two tracks that sound alike are not necessarily two tracks you like alike, which is why it is only a share of a mix and a nudge in weights and order. Until a track is analysed it is chosen and placed by labels alone. With no vectors at all (a new install, analysis off) nothing changes and no index is loaded. Turning analysis off keeps the stored vectors and still uses them.
+**Limits.** It hears timbre, rhythm, loudness and tonality in at most 90 seconds. It does not know lyrics, language, era or genre, and it can misjudge tempo. Two tracks that sound alike are not necessarily two tracks you like alike, which is why label mixes are centred on anchors drawn by your taste, and elsewhere sound is only a share of a mix and a nudge in weights and order. Until a track is analysed it is chosen and placed by labels alone. With no vectors at all (a new install, analysis off) nothing changes and no index is loaded. Turning analysis off keeps the stored vectors and still uses them.
 
 ## ListenBrainz is optional
 

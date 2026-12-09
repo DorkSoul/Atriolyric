@@ -103,6 +103,15 @@ def distances_to(db: Session, seed_ids: Sequence[int], ids: Collection[int]) -> 
     return dict(found)
 
 
+def energies(db: Session, ids: Collection[int]) -> dict[int, float]:
+    """{media id: energy} (app.audio_similarity.energy) for those of `ids`
+    with a vector; empty when there are none."""
+    if not ids or not available(db):
+        return {}
+    assert audio_similarity is not None
+    return audio_similarity.energy(db, list(ids))
+
+
 def apply_scores(weights: dict[int, float], distances: Mapping[int, float], ids: Collection[int]) -> None:
     """Multiply the draw weights of `ids` by their audio multiplier, in
     place, where the distance is known."""

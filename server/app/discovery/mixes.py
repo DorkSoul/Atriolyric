@@ -20,6 +20,7 @@ from app.discovery.clusters import (
     cluster_tracks,
     find_clusters,
 )
+from app.discovery.cohesion import cohesive_extension, cohesive_pool, log_cohesion
 from app.discovery.common import MIX_MAX_PER_ARTIST
 from app.discovery.eligibility import mix_eligible
 from app.discovery.familiarity import draw_weights, log_mix_build, user_taste
@@ -159,9 +160,16 @@ def _coherent_mix_tracks(
     # only ever fills what they cannot.
     primary_liked = liked_levels(db, user, [item.id for item in primary])
     liked.update(primary_liked)
-    weights = draw_weights(taste, primary, "mix")
+    accessible = accessible_root_ids(db, user)
+    # Audio and label cohesion reshape the pool before anything is drawn
+    # (app.discovery.cohesion); the anchors chosen here also judge the
+    # shortfall pool below.
+    drawn, weights, cohesion = cohesive_pool(
+        db, primary, draw_weights(taste, primary, "mix"), primary_liked, limit, rng,
+        [primary_name], accessible=accessible,
+    )
     chosen = _balanced_track_sample(
-        primary, limit, primary_liked, weights, MIX_MAX_PER_ARTIST,
+        drawn, limit, primary_liked, weights, MIX_MAX_PER_ARTIST,
         rng=rng, used=used, versions=versions,
     )
     shortfall = limit - len(chosen)
@@ -174,7 +182,7 @@ def _coherent_mix_tracks(
         pool = _picks(
             db,
             select(MediaItem).where(
-                MediaItem.library_root_id.in_(accessible_root_ids(db, user)),
+                MediaItem.library_root_id.in_(accessible),
                 MediaItem.kind == MediaKind.track,
                 not_in_ignored_folder(),
                 not_disliked(user.id),
@@ -189,13 +197,17 @@ def _coherent_mix_tracks(
         pool = [item for item in pool if item.id not in primary_ids]
         pool_liked = liked_levels(db, user, [item.id for item in pool])
         liked.update(pool_liked)
-        pool_weights = draw_weights(taste, pool, "mix")
+        pool, pool_weights = cohesive_extension(
+            db, cohesion, pool, draw_weights(taste, pool, "mix"), shortfall, rng,
+            [primary_name], accessible=accessible,
+        )
         weights.update(pool_weights)
         secondary = _balanced_track_sample(
             pool, shortfall, pool_liked, pool_weights, MIX_MAX_PER_ARTIST,
             rng=rng, used=used, versions=versions,
         )
-    log_mix_build("label", primary_name, len(primary), chosen + secondary, weights, taste)
+    log_mix_build("label", primary_name, cohesion.pool_before, chosen + secondary, weights, taste)
+    log_cohesion(db, "label", primary_name, cohesion, chosen + secondary)
     return _finish_mix(db, user, chosen + secondary, versions, liked, rng)
 
 
@@ -425,12 +437,18 @@ def build_specified_mix(
     liked = liked_levels(db, user, [c.id for c in candidates])
     versions: dict[int, list[_Pick]] = {}
     taste = user_taste(db, user)
-    draw = draw_weights(taste, candidates, "mix")
+    top_match = max(weights.values())
+    pool, draw, cohesion = cohesive_pool(
+        db, candidates, draw_weights(taste, candidates, "mix"), liked, GENRE_MIX_TRACK_LIMIT, rng,
+        [name for _kind, name in includes], accessible=accessible_root_ids(db, user),
+        anchor_pool=[c for c in candidates if weights.get(c.id, 1) >= top_match],
+    )
     picked = _tiered_track_sample(
-        candidates, weights, GENRE_MIX_TRACK_LIMIT, liked, MIX_MAX_PER_ARTIST,
+        pool, weights, GENRE_MIX_TRACK_LIMIT, liked, MIX_MAX_PER_ARTIST,
         rng=rng, versions=versions, weights=draw,
     )
     log_mix_build("specified", selector, len(candidates), picked, draw, taste)
+    log_cohesion(db, "specified", selector, cohesion, picked)
     sample = _finish_mix(db, user, picked, versions, liked, rng)
     for position, item in enumerate(sample):
         db.add(PlaylistItem(playlist_id=playlist.id, media_item_id=item.id, position=position))
