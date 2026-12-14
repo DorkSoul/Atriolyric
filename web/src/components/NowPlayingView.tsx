@@ -820,7 +820,7 @@ export function NowPlayingView({
       <ArtScrollRootProvider value={artScrollRoot}>
       {/* A wide page leaves Up next to the side panel beside it. */}
       <div
-        className={`nowplaying-layout${lyricsInMain ? ' has-lyrics' : ''}${asPage && isWide ? ' no-side' : ''}`}
+        className={`nowplaying-layout${lyricsInMain ? ' has-lyrics' : ''}${asPage && isWide ? ' no-side' : ''}${isFullscreen && videoMode ? ' fullscreen-video' : ''}`}
       >
         <div className="nowplaying-main">
           {backButton}

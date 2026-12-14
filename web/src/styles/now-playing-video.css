@@ -191,3 +191,12 @@
   opacity: 0;
   pointer-events: none;
 }
+
+/* Full screen hides Up next so the picture really fills the screen. */
+.nowplaying-layout.fullscreen-video {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.nowplaying-layout.fullscreen-video .nowplaying-side {
+  display: none;
+}
