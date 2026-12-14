@@ -221,6 +221,23 @@ test.describe('Atriolyric browser flows', () => {
     }
   })
 
+  test('desktop keys: arrows skip 30 seconds, space plays and pauses', async ({ page }) => {
+    await openApp(page)
+    const overlay = await openVideoNowPlaying(page)
+    const media = page.locator('video, audio').first()
+    await media.evaluate((element) => {
+      const m = element as HTMLMediaElement
+      Object.defineProperty(m, 'duration', { value: 600, configurable: true })
+      m.currentTime = 100
+    })
+    await page.keyboard.press('ArrowRight')
+    await expect(overlay.locator('.video-flash-forward')).toHaveCount(1)
+    await page.keyboard.press('ArrowLeft')
+    await expect(overlay.locator('.video-flash-back')).toHaveCount(1)
+    await page.keyboard.press('Space')
+    await expect(overlay.locator('.video-flash-play, .video-flash-pause')).toHaveCount(1)
+  })
+
   test('an inactive device acts as a remote control for the playing device', async ({ page }) => {
     // Below the side panel's 1200px, so Now Playing (a page) carries Up next.
     await page.setViewportSize({ width: 1100, height: 800 })

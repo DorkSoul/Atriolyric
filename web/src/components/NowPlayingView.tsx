@@ -459,6 +459,42 @@ export function NowPlayingView({
     return () => document.removeEventListener('fullscreenchange', onChange)
   }, [])
 
+  // Desktop keyboard: right/left skip 30 s, space plays or pauses. Left alone
+  // when typing, on a control that uses the key itself, or with a dialog open.
+  const handleMediaKey = useEffectEvent((event: KeyboardEvent) => {
+    if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
+    const isSpace = event.key === ' '
+    const isArrow = event.key === 'ArrowLeft' || event.key === 'ArrowRight'
+    if (!isSpace && !isArrow) return
+    const target = event.target as HTMLElement | null
+    // Space activates a focused button or link, so it is left to them.
+    const own = isSpace
+      ? 'input, textarea, select, button, a, summary, [contenteditable], [role="slider"], [role="tab"], [role="menuitem"], [role="option"]'
+      : 'input, textarea, select, [contenteditable], [role="slider"], [role="tab"], [role="menuitem"], [role="option"]'
+    if (target?.closest(own)) return
+    // Something opened over Now Playing (its own sheet is a modal too).
+    const over = document.querySelectorAll(
+      'dialog[open], [aria-modal="true"], [role="menu"], [role="listbox"]',
+    )
+    for (const element of over) {
+      if (!element.closest('.nowplaying-overlay, .nowplaying-page')) return
+    }
+    event.preventDefault()
+    if (isSpace) {
+      togglePlayPause()
+      if (isVideo) flashAction(isPlaying ? 'pause' : 'play')
+    } else if (radioStation == null) {
+      const delta = event.key === 'ArrowRight' ? 30 : -30
+      skipSeconds(delta)
+      if (isVideo) flashAction(delta > 0 ? 'forward' : 'back')
+    }
+  })
+  useEffect(() => {
+    if (!isDesktop) return
+    document.addEventListener('keydown', handleMediaKey)
+    return () => document.removeEventListener('keydown', handleMediaKey)
+  }, [isDesktop])
+
   // Single tap toggles the controls; double tap acts on the third of the
   // picture that was tapped: left -30s, middle play/pause, right +30s.
   function handleVideoPointerDown() {
