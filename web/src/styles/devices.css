@@ -203,3 +203,35 @@
   align-self: flex-start;
 }
 
+
+/* In Now Playing: a round speaker icon between the heart and the More
+   button, sized like them; the menu opens upwards from it. */
+.device-picker-nowplaying {
+  order: 0;
+}
+
+.device-picker-nowplaying .device-picker-toggle {
+  width: 2.5rem;
+  height: 2.5rem;
+  padding: 0;
+  border: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.25rem;
+}
+
+.device-picker-nowplaying .device-name {
+  display: none;
+}
+
+.device-picker-nowplaying .device-picker-panel {
+  z-index: 120;
+}
+
+@media (hover: hover) {
+  .device-picker-nowplaying .device-picker-toggle:hover {
+    color: var(--text);
+    background: var(--surface-2);
+  }
+}

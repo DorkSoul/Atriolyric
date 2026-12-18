@@ -15,6 +15,7 @@ import { useRenderProbe } from '../useRenderProbe'
 import type { Playlist, PlaySource } from '../types'
 import { Art } from './Art'
 import { RadioIcon } from './BrowseIcons'
+import { DevicePicker } from './DevicePicker'
 import {
   ArrowLeftIcon,
   LyricsIcon,
@@ -951,6 +952,9 @@ export function NowPlayingView({
               className="nowplaying-toggle-btn nowplaying-heart"
               activeClassName="active"
             />
+            {/* As a page the top bar or player bar keeps its own picker; the
+                overlay (a phone, or a video) covers both. */}
+            {!asPage && <DevicePicker placement="nowplaying" />}
             <MoreButton
               label={current.title}
               className="nowplaying-more"

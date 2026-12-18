@@ -2,7 +2,7 @@ import { type Page } from 'playwright/test'
 import { answerDialog } from './dialogs'
 import { expect, test } from './fixtures'
 import { installApiMock, type AppMockState } from './mockApi'
-import { openSettings, openTab, player } from './app-helpers'
+import { openSettings, openTab, openVideoNowPlaying, player } from './app-helpers'
 
 // Small interactions: scrolling text, toasts, target sizes, buttons that
 // say they are working, the Admin gate, playlist reordering, "Sign out
@@ -612,4 +612,36 @@ test.describe('the device picker', () => {
     await expect(page.getByRole('region', { name: 'Now playing', exact: true }).getByRole('button', { name: /^Playing on/ })).toHaveCount(0)
     await expect(page.getByRole('button', { name: /^Choose playback device/ })).toBeVisible()
   })
+
+  // The overlay covers the top bar and the mini player, so it carries the
+  // picker itself: everything on a phone, a video on a desktop.
+  for (const [name, width, height, video] of [
+    ['a song on a phone', 390, 844, false],
+    ['a video on a phone', 390, 844, true],
+    ['a video on a desktop', 1440, 900, true],
+  ] as const) {
+    test(`the Now Playing overlay switches the device (${name})`, async ({ page }) => {
+      const mock = await openApp(page)
+      if (video) {
+        // The helper finds Videos in the desktop sidebar; the phone size
+        // comes after the video is open.
+        await openVideoNowPlaying(page)
+        await page.setViewportSize({ width, height })
+      } else {
+        await page.setViewportSize({ width, height })
+        await page.goto('/#/songs')
+        await page.getByRole('button', { name: 'Play Bohemian Rhapsody' }).click()
+        await player(page).getByRole('button', { name: 'Open now playing' }).click()
+      }
+      const nowPlaying = page.locator('.nowplaying-overlay')
+      await expect(nowPlaying).toBeVisible()
+      const toggle = nowPlaying.getByRole('button', { name: /^Choose playback device/ })
+      await expect(toggle).toBeVisible()
+      await toggle.click()
+      const menu = nowPlaying.getByRole('menu', { name: 'Playback devices' })
+      await expect(menu).toBeVisible()
+      await menu.getByRole('menuitemradio', { name: /Living room/ }).click()
+      await expect.poll(() => mock.wsMessages.some((m) => m.type === 'transfer_to')).toBe(true)
+    })
+  }
 })

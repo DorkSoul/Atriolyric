@@ -380,6 +380,18 @@ export function SpeakerIcon(props: SVGProps<SVGSVGElement>) {
   )
 }
 
+/** Playback devices: a speaker box with a phone in front of it. */
+export function DevicesIcon(props: SVGProps<SVGSVGElement>) {
+  return (
+    <IconBase {...props}>
+      <rect x="9" y="3" width="12" height="18" rx="2" fill="none" stroke="currentColor" strokeWidth="1.5" />
+      <circle cx="15" cy="14.5" r="2.75" fill="none" stroke="currentColor" strokeWidth="1.5" />
+      <circle cx="15" cy="7.5" r="1" fill="currentColor" />
+      <rect x="3" y="9" width="5" height="12" rx="1.25" fill="none" stroke="currentColor" strokeWidth="1.5" />
+    </IconBase>
+  )
+}
+
 export function StopIcon(props: SVGProps<SVGSVGElement>) {
   return (
     <IconBase {...props}>

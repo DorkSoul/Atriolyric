@@ -5,14 +5,16 @@ import { usePlayer } from '../PlayerContext'
 import { useConfirm } from '../dialogs'
 import { useIsDesktop } from '../useIsDesktop'
 import { useIsWide } from '../useMediaQuery'
-import { CloseIcon, PlayIcon, SpeakerIcon } from './Icons'
+import { CloseIcon, DevicesIcon, PlayIcon } from './Icons'
 import { Menu, MenuItem } from './Menu'
 
-/** The speaker-icon "Kitchen" button and its menu of playback devices (each with a
+/** The devices-icon "Kitchen" button and its menu of playback devices (each with a
  * remove button). Lives in the player bar on desktop widths below 1200px and
- * in the top bar elsewhere (TopBarDevicePicker). `placement` only decides
- * whether the menu drops down (top bar) or opens upwards (player bar). */
-export function DevicePicker({ placement = 'up' }: { placement?: 'up' | 'down' }) {
+ * in the top bar elsewhere (TopBarDevicePicker), and as an icon beside the
+ * heart in Now Playing (`placement="nowplaying"`, opening upwards). `placement`
+ * otherwise only decides whether the menu drops down (top bar) or opens
+ * upwards (player bar). */
+export function DevicePicker({ placement = 'up' }: { placement?: 'up' | 'down' | 'nowplaying' }) {
   const { devices, deviceId, transferTo, removeDevice } = usePlayer()
   const [open, setOpen] = useState(false)
   const toggleRef = useRef<HTMLButtonElement>(null)
@@ -32,13 +34,14 @@ export function DevicePicker({ placement = 'up' }: { placement?: 'up' | 'down' }
     <div className={`device-picker device-picker-${placement}`}>
       <button
         ref={toggleRef}
-        className="device-picker-toggle"
+        className={`device-picker-toggle${placement === 'nowplaying' ? ' nowplaying-device-btn' : ''}`}
+        title={placement === 'nowplaying' ? `Playing on ${deviceLabel}` : undefined}
         onClick={() => setOpen((o) => !o)}
         // Visible text ("Kitchen") is part of the name, as WCAG 2.5.3 wants.
         aria-label={`Choose playback device: ${deviceLabel}`}
         {...menuTriggerProps(open, menuId)}
       >
-        <SpeakerIcon /><span className="device-name"> {deviceLabel}</span>
+        <DevicesIcon /><span className="device-name"> {deviceLabel}</span>
       </button>
       {open && (
         <Menu
